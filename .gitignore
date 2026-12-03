@@ -1,0 +1,17 @@
+# Datos personales: nunca subirlos
+datos/
+*_data.json
+*_data_limited.json
+equipos-uma.json
+race_replays/
+idle_single_mode/
+career_data/
+gacha_history/
+
+# Temporales
+__pycache__/
+data.tmp
+.env
+
+# Ajustes locales de Claude Code
+.claude/

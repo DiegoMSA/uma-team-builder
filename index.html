@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Uma Team Builder</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header>
+    <h1>Uma Team Builder</h1>
+    <label class="check"><span id="scenarioLabel"></span> <select id="scenarioSelect"></select></label>
+    <span class="grow"></span>
+    <label class="check"><span id="viewLabel"></span> <select id="viewSelect"></select></label>
+    <span class="langs" role="group" aria-label="Idioma / Language">
+      <button data-action="lang" data-lang="es">ES</button><button data-action="lang" data-lang="en">EN</button>
+    </span>
+    <button id="btnLists" data-action="lists"></button>
+    <button id="btnOverview" data-action="overview"></button>
+    <button id="btnData" data-action="data"></button>
+    <button id="btnShare" data-action="share"></button>
+  </header>
+
+  <div id="scenarioInfo"></div>
+  <div id="warnings"></div>
+  <main>
+    <section id="board"></section>
+    <section id="editor"></section>
+  </main>
+  <footer id="foot"></footer>
+
+  <dialog id="dialog"><div id="dialogBody"></div></dialog>
+  <div id="toast" role="status"></div>
+
+  <script src="data.js"></script>
+  <script src="logica.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
