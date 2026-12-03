@@ -1,130 +1,109 @@
 # Uma Team Builder
 
-A planner for Uma Musume **Team Trials** teams (5 categories × 3 umas). For each uma you choose a support
-deck and the skills you want; the tool tells you which ones you already get, which ones you must bring
-through inheritance, and which parents to use. The interface is in Spanish and English (ES / EN button in
-the header); skill names and descriptions are always in English.
+**Open it here: <https://diegomsa.github.io/uma-team-builder/>**
 
-## Run it
+A free planner for **Uma Musume Team Trials**. Build your 5 teams of 3 umas (Sprint, Mile, Medium, Long,
+Dirt), pick a support deck and the skills you want for each one, and the tool tells you:
 
-Double-click `index.html`. No server and nothing to install; you only need an internet connection for the
-images. It also works when hosted as a static site (for example GitHub Pages).
+- which skills you will get on your own (unique, innate, potential, deck events);
+- which ones you must **bring through inheritance**, and which of your trained umas make the best parents;
+- which cards are worth adding to the deck, and which evolved skills you can reach.
 
-Everything you enter stays in your browser (`localStorage`). To move your teams to another browser or
-folder, use **Save / share** → download the teams file, then load it in the other one.
+It runs entirely in your browser. There is nothing to install and no account. The interface is in
+**English and Spanish** (ES / EN button in the header); skill names are always in English.
 
-## What you see
+## Quick start
 
-- **Board**: the 15 Team Trials umas at once, one column per category (Sprint, Mile, Medium, Long,
-  Dirt), each with portrait, running style, number of wanted skills, deck cards and warnings. Click one to
-  edit it; drag them to swap places.
-- **Scenario / Content**: shows the skills of the selected scenario and counts them as one more source.
-  The content filter shows what is available today, today plus what is coming with the next scenario, or
-  only the new content. Future dates are estimates.
-- **Deck**: copy and paste between umas, and save named decks. Pasting skips cards of the same character
-  as the uma.
-- **Skills**: click one to see its activation conditions, effects and where it comes from. Golds can only
-  be requested if the uma, its potential, the deck or the scenario gives them; the white of an added gold
-  cannot be added on its own. Evolved skills can be wanted directly; the SP of the gold is counted and the
-  evolution conditions are checked against the slot.
-- **Statuses**: *Sure* (unique, innate, unlocked potential or a deck card event), *By hint / event*
-  (luck), *Needs potential*, *Bring by INHERITANCE* (the uma and deck do not give it, so you need a spark
-  in a parent or grandparent), *Gold: only the white inherits*, *Only the white* (you have the white but
-  not the gold), *Scenario only*, *Not available*.
-- **Cards you could use**: while the deck has a free slot, with an Add button. If a borrowed card is
-  already chosen, only your own cards are suggested.
-- **Summary**: all slots in one view, with the inheritance, potential and missing cards.
-- **Recommend parents**: with `trained_chara_data.json` loaded, it proposes pairs of your trained umas
-  according to low aptitudes, sparks for the skills you are missing, discounts for skills you already
-  have, the general recommended skills, the blue stat you pick and affinity. Pick one and its best
-  partners are listed. The uma is shown on top with its 10 aptitudes: the ones raised by pink sparks
-  change, and the ones already at A are shown in gold because they could reach S through events. You can
-  look for pink sparks for S, filter 9★ blue sparks, sort by skills or affinity, and require a green spark
-  (for example 564 Escapades) in a parent or a grandparent.
-- **Recommendation lists** (button *Lists*): the list in use decides which skills are recommended. A
-  default list is included (`uma_moe_grupos.json`). You can create an empty one, duplicate, rename and
-  delete lists, edit their groups (general, per style, per distance, dirt and style + distance combos) by
-  searching among inheritable skills, and **export / import** a list as a `.json` file. That file contains
-  only the list: no teams, decks or chosen skills. Your lists are saved in your browser; the default one is
-  read-only (duplicate it to change it).
+1. Open the page. You will see the 15 slots of Team Trials on one board.
+2. Click an empty slot, choose an uma, then add support cards to its deck and skills under *Skills I want*.
+3. Each skill shows where it comes from. Anything marked **Bring by INHERITANCE** needs a spark in a parent.
+4. Optional: load your own account data (see below) to get recommendations based on the umas, cards and
+   trained umas you actually own.
 
-## Load your own data (umadump)
+Your teams are saved in your browser. To move them to another browser or device, use
+**Save / share → download teams** and load that file on the other side.
 
-Button **My data**, then drag the files exported by
-[umadump](https://github.com/Werseter/umadump):
+## Use your own data (optional)
 
-| File | Used for |
+Export your account with [umadump](https://github.com/Werseter/umadump), then press **My data** and drag
+these files in:
+
+| File | What it gives you |
 |---|---|
 | `support_card_data.json` | which support cards you own and their limit break |
 | `card_data.json` | which umas you own and their potential |
-| `trained_chara_data.json` | your trained umas: used as parents and to compare skills |
+| `trained_chara_data.json` | your trained umas, used as parents and to compare skills |
 
-Files are read in your browser and never uploaded. The trainer ID is not stored. If you do not use
-umadump you can mark what you own with ☆ in the search windows. Without `card_data.json`, trained umas
-are treated as owned with potential 5.
+The files are read in your browser and are **never uploaded**. Your trainer ID is not stored. If you do not
+use umadump, you can mark what you own with ☆ in the search windows.
 
-## Update the data
+## Features
 
-```powershell
-python actualizar_datos.py
-```
+- **Board**: all 15 umas at a glance with portrait, running style, number of skills, deck and warnings.
+  Click to edit, drag to swap.
+- **Deck**: six cards (the last one borrowed), copy and paste between umas, named saved decks.
+- **Skills**: click a skill for its activation conditions, effects and where it comes from. Golds are only
+  available if the uma, its potential, the deck or the scenario gives them; otherwise only the white
+  version can be inherited. Evolved skills can be targeted directly.
+- **Scenario and content filter**: see what is available today, or include what comes with the next
+  scenario (future dates are estimates).
+- **Recommend parents**: proposes pairs from your trained umas by low aptitudes, the sparks you are
+  missing, discounts on skills you already have, affinity and the blue stat you pick. It shows the uma on
+  top with its 10 aptitudes: the ones raised by pink sparks change, and the ones already at A appear in
+  gold because they could reach S through events. You can also require a green spark such as
+  *564 Escapades* in a parent or grandparent.
+- **Cards you could use**: suggestions while the deck still has a free slot.
+- **Summary**: every slot in one window, with what is still missing.
+- **Recommendation lists**: the *Lists* button chooses which skills get recommended. A default list is
+  included; create, edit, rename, duplicate or delete your own, and **export / import** them as small
+  `.json` files to share (they contain no teams or personal data).
 
-Only the Python standard library is needed; it takes under a minute.
+## Status labels
 
-| Option | Effect |
+| Label | Meaning |
 |---|---|
-| (none) | downloads only what changed |
-| `--forzar` | downloads everything again; use it only if something looks wrong |
-
-It generates `data.js` (everything the page needs) and `cm.json` (see below). The GitHub workflow
-*Actualizar datos* does the same once a week and commits both files if they changed; it can also be started
-by hand from the **Actions** tab. Pull before editing locally so you do not collide with it.
-
-How it behaves with the sources:
-
-- It looks at the indexes first. If nothing changed, it downloads nothing.
-- It respects `robots.txt`, identifies itself as `uma-team-builder`, waits 2 seconds between requests and
-  stops if a site answers 401, 403 or 429.
-
-### Champions Meeting data (not shown on the page)
-
-`cm.json` lists the Japanese Champions Meetings with their course (racecourse, surface, distance,
-direction, season, weather, ground condition) and the skills that depend on that course, the distance or
-the surface, plus useful green skills. It is built from GameTora data by evaluating each skill's
-conditions against the course. The page does not use it.
+| Sure | unique, innate, unlocked potential, or an event of a card in your deck |
+| By hint / event | can happen, depends on luck |
+| Needs potential | the uma gives it at a higher potential level |
+| Bring by INHERITANCE | not given by the uma or deck; you need a spark in a parent or grandparent |
+| Gold: only the white inherits | golds cannot be inherited |
+| Only the white | the uma or deck gives the white version, not the gold |
+| Scenario only | obtained in certain scenarios |
+| Not available | none of the above |
 
 ## Known limits
 
-- SP is the base cost, without hint-level discounts.
-- Recommendations are a simple score of my own (your list, gold, style, distance, acceleration, recovery,
-  source). They are a help, not a race simulator. In Team Trials, skills that only trigger on certain
-  courses or conditions go last.
-- Activation warnings look at style, distance, surface and course data; the race is not simulated.
+- SP costs are the base cost, without hint-level discounts.
+- Recommendations come from a simple scoring system. It is a helper, not a race simulator.
+- Activation warnings check style, distance, surface and course data; the race itself is not simulated.
 - Parent affinity does not include the bonus for shared G1 races.
 - Skills granted by race or scenario sparks are not considered.
-- The reworked scenarios' skills (Racing Spirit in URA, Ignited/Burning Spirit in Unity Cup) are not
-  flagged in the sources; they are annotated by hand in `actualizar_datos.py`.
+- The game data is updated weekly from public sources; brand-new content can take a few days to appear.
 
-## Files
+## Run it offline or host it yourself
 
-- `index.html`, `estilos.css`, `app.js`: the interface
-- `logica.js`: rules (sources, activation, recommendations, inheritance, umadump reading)
-- `i18n.js`: Spanish and English texts, and condition translation
-- `uma_moe_grupos.json`: default recommendation list
-- `actualizar_datos.py`: generates `data.js` and `cm.json`
-- `data.js`, `cm.json`: generated data, do not edit by hand
+It is a static site: download the repository (**Code → Download ZIP**), extract it and double-click
+`index.html`, or serve the folder with any static host. Images are loaded from GameTora, so they need an
+internet connection.
 
-## Sources and credits
+## For contributors
 
-Game data from [GameTora](https://gametora.com/umamusume) and [uma.moe](https://uma.moe). Images are loaded
-from GameTora, so they do not show without internet. Original idea:
-[uma-tt-team-builder](https://ekzb001.github.io/uma-tt-team-builder/). Data export:
-[umadump](https://github.com/Werseter/umadump).
+- `index.html`, `estilos.css`, `app.js`: interface · `logica.js`: game rules · `i18n.js`: texts
+- `data.js` and `cm.json` are **generated** by `python actualizar_datos.py` (standard library only; use
+  `--forzar` to download everything again). A GitHub workflow runs it every Monday and commits the result.
+- The updater is polite: it checks indexes first, respects `robots.txt`, waits 2 seconds between requests
+  and stops if a site answers 401, 403 or 429.
+- `uma_moe_grupos.json` is the default recommendation list.
+- `cm.json` lists the Japanese Champions Meetings with their course and the skills that depend on it,
+  built from GameTora data. The page does not use it yet.
+- Issues and pull requests are welcome. Please do not commit personal data (umadump exports, trainer IDs).
 
-This is a fan project, unaffiliated with Cygames. Uma Musume Pretty Derby, its images and its game data
-belong to Cygames. This repository is not affiliated with GameTora or uma.moe, and the data it contains
-was collected from their public pages; if you own any of these sources and want something removed, open
-an issue.
+## Credits and disclaimer
 
-The site includes `noindex` and a `robots.txt` that disallows crawlers, which only asks search engines not
-to list it.
+Game data from [GameTora](https://gametora.com/umamusume) and [uma.moe](https://uma.moe); images are loaded
+from GameTora. Original idea: [uma-tt-team-builder](https://ekzb001.github.io/uma-tt-team-builder/). Data
+export: [umadump](https://github.com/Werseter/umadump).
+
+This is a fan project, not affiliated with Cygames, GameTora or uma.moe. *Uma Musume Pretty Derby*, its
+images and its game data belong to Cygames. The data here was collected from public pages; if you own any
+of these sources and want something removed, please open an issue.
