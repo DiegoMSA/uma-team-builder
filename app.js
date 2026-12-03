@@ -57,7 +57,8 @@
   const state = {
     v: 2,
     scenario: saved.scenario === null || G.scenarioById.has(saved.scenario) ? saved.scenario : (CURRENT?.id ?? null),
-    lang: saved.lang === 'es' || saved.lang === 'en' ? saved.lang : (navigator.language?.startsWith('es') ? 'es' : 'en'),
+    lang: saved.lang === 'es' ? 'es' : 'en',      // la pagina abre en ingles
+    welcomed: saved.welcomed === true,           // ya cerro la ventana de bienvenida
     teams: cleanTeams(saved.teams),
     sel: saved.sel || { key: 'sprint', i: 0 },
     decks: cleanDecks(saved.decks),
@@ -776,7 +777,9 @@
     $('#dialogBody').innerHTML = `<div class="dhead"><h2>${esc(title)}</h2><button class="x" data-action="close" aria-label="${esc(t('close'))}">×</button></div>${body}`;
     if (!dialog.open) dialog.showModal();
   }
-  const closeDialog = () => { if (dialog.open) dialog.close(); previous = null; };
+  // la bienvenida es lo primero que se abre: al cerrarse una ventana ya se ha visto
+  const markWelcomed = () => { if (!state.welcomed) { state.welcomed = true; save(); } };
+  const closeDialog = () => { if (dialog.open) dialog.close(); previous = null; markWelcomed(); };
 
   const check = (name, label, on) => `<label class="check"><input type="checkbox" data-input="${name}" ${on ? 'checked' : ''}> ${esc(label)}</label>`;
   function filterBar(extra, below = '') {
@@ -1068,6 +1071,20 @@
     </div>`).join('') || `<p class="hint">${esc(t('noDecks'))}</p>`);
   }
 
+  /* ---------- bienvenida ---------- */
+
+  // solo la primera vez: para que sirve la pagina y en que idioma se quiere
+  function welcomeDialog() {
+    picker = {};
+    const langs = [['en', 'English'], ['es', 'Español']].map(([v, label]) => `<button data-action="welcomeLang" data-lang="${v}" class="${state.lang === v ? 'on' : ''}" aria-pressed="${state.lang === v}">${label}</button>`).join('');
+    openDialog(t('welcomeTitle'), `
+      <p><span class="langs" role="group" aria-label="Language / Idioma">${langs}</span></p>
+      <p>${esc(t('welcomeIntro'))}</p>
+      <ul class="welcome-list">${I18n.UI[I.lang].welcomeSteps.map(([head, text]) => `<li><b>${esc(head)}</b> ${esc(text)}</li>`).join('')}</ul>
+      <p class="note">${esc(t('welcomeNote'))}</p>
+      <p><button class="primary" data-action="close" autofocus>${esc(t('welcomeStart'))}</button></p>`, 'welcome');
+  }
+
   /* ---------- mis datos ---------- */
 
   function dataDialog() {
@@ -1348,6 +1365,7 @@
 
   const actions = {
     lang: el => { state.lang = el.dataset.lang; render(); },
+    welcomeLang: el => { state.lang = el.dataset.lang; render(); welcomeDialog(); },
     select: el => { state.sel = { key: el.dataset.key, i: Number(el.dataset.i) }; render(); if (!selected().slot.uma) pickUma(); else if (window.innerWidth < 900) $('#editor').scrollIntoView({ behavior: 'smooth' }); },
     close: closeDialog,
     back: () => { picker = previous; previous = null; showPicker(); },
@@ -1495,7 +1513,7 @@
     if (el && !el.disabled) actions[el.dataset.action]?.(el);
     else if (e.target === dialog) closeDialog();
   });
-  dialog.addEventListener('close', () => { previous = null; });
+  dialog.addEventListener('close', () => { previous = null; markWelcomed(); });   // tambien con Esc
 
   document.addEventListener('input', e => {
     const name = e.target.dataset.input;
@@ -1584,4 +1602,5 @@
   document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
 
   render();
+  if (!state.welcomed) welcomeDialog();
 })();

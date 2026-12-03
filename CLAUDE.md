@@ -11,7 +11,9 @@ prestada), habilidades que quiere, de dónde sale cada una (única, innata, pote
 escenario, herencia), evoluciones, y un recomendador de padres con los datos de umadump del usuario.
 El repositorio es **público** (`DiegoMSA/uma-team-builder`), publicado en GitHub Pages.
 
-La interfaz está en español con opción en inglés; los nombres de habilidades se quedan en inglés.
+La interfaz abre en inglés, con opción en español; los nombres de habilidades se quedan en inglés.
+En la primera visita sale una ventana de bienvenida (`welcomeDialog`, se recuerda en `state.welcomed`)
+con el selector de idioma; después el idioma se cambia con ES / EN arriba.
 El README (en inglés) es para el público general; estas notas son para trabajar en el proyecto.
 
 ## Archivos

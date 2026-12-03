@@ -5,6 +5,16 @@
 
   const UI = {
     es: {
+      welcomeTitle: 'Te damos la bienvenida a Uma Team Builder',
+      welcomeIntro: 'Un planificador para los Team Trials de Uma Musume: decide qué umas llevarás a cada pista, con qué cartas y qué habilidades puedes conseguir.',
+      welcomeSteps: [
+        ['Equipos:', 'elige 3 umas por pista: Sprint, Mile, Medium, Long y Dirt.'],
+        ['Cartas:', 'arma un deck de 6 cartas de apoyo para cada uma.'],
+        ['Habilidades:', 'elige las que quieres y mira cuáles te dan la uma, su deck o el escenario.'],
+        ['Herencia:', 'mira cuáles deberías conseguir a través de los padres, con sugerencias entre tus umas entrenadas.'],
+      ],
+      welcomeNote: 'Todo se guarda en tu navegador. Cargar los datos de tu cuenta es opcional (botón «Mis datos»). Puedes cambiar el idioma cuando quieras con ES / EN, arriba.',
+      welcomeStart: 'Empezar',
       teamsTitle: 'Equipos', slotTitle: 'Uma seleccionada', scenario: 'Escenario', noScenario: 'Sin escenario',
       showUpcomingCards: 'Mostrar cartas que aún no salen', showUpcomingUmas: 'Mostrar umas que aún no salen',
       notYet: 'aún no sale', expected: d => `Previsto para el ${d}`, buyWord: 'Compra', evoWord: 'Evo', goldWord: 'Dorada', useEvo: 'Quiero la evo', keepGold: 'Dejar solo la dorada',
@@ -95,6 +105,16 @@
       foot: (d, v) => `Datos del ${d} (juego ${v})`, sources: 'Fuentes', fan: 'Proyecto de fans, sin relación con Cygames.',
     },
     en: {
+      welcomeTitle: 'Welcome to Uma Team Builder',
+      welcomeIntro: 'A planner for Uma Musume Team Trials: decide which umas you will bring to each track, with which cards, and which skills you can get.',
+      welcomeSteps: [
+        ['Teams:', 'pick 3 umas for each track: Sprint, Mile, Medium, Long and Dirt.'],
+        ['Cards:', 'build a deck of 6 support cards for each uma.'],
+        ['Skills:', 'choose the ones you want and see which ones the uma, its deck or the scenario give you.'],
+        ['Inheritance:', 'see which ones you should get through parents, with suggestions among your trained umas.'],
+      ],
+      welcomeNote: 'Everything is saved in your browser. Loading your account data is optional (“My data” button). You can change the language at any time with ES / EN at the top.',
+      welcomeStart: 'Start planning',
       teamsTitle: 'Teams', slotTitle: 'Selected uma', scenario: 'Scenario', noScenario: 'No scenario',
       showUpcomingCards: 'Show cards not released yet', showUpcomingUmas: 'Show umas not released yet',
       notYet: 'not out yet', expected: d => `Expected on ${d}`, buyWord: 'Buy', evoWord: 'Evo', goldWord: 'Gold', useEvo: 'Want the evo', keepGold: 'Keep only the gold',

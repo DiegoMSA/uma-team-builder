@@ -10,11 +10,12 @@ Dirt), pick a support deck and the skills you want for each one, and the tool te
 - which cards are worth adding to the deck, and which evolved skills you can reach.
 
 It runs entirely in your browser. There is nothing to install and no account. The interface is in
-**English and Spanish** (ES / EN button in the header); skill names are always in English.
+**English and Spanish**: it opens in English, and you can switch in the welcome window shown on your first
+visit or later with the ES / EN button in the header. Skill names are always in English.
 
 ## Quick start
 
-1. Open the page. You will see the 15 slots of Team Trials on one board.
+1. Open the page and close the welcome window. You will see the 15 slots of Team Trials on one board.
 2. Click an empty slot, choose an uma, then add support cards to its deck and skills under *Skills I want*.
 3. Each skill shows where it comes from. Anything marked **Bring by INHERITANCE** needs a spark in a parent.
 4. Optional: load your own account data (see below) to get recommendations based on the umas, cards and
