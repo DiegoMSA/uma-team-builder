@@ -35,16 +35,8 @@
       return { target: D.scenarios[at] || null, next: D.scenarios[at + 1] || null };
     }
 
-    // view: 'now' hoy, 'with' hoy + escenario que viene, 'only' solo lo nuevo de ese escenario
-    function isVisible(item, view, today) {
-      const out = !!item.rel && item.rel <= today;
-      if (view === 'now') return out;
-      const { target, next } = scenarioWindow(today);
-      if (!target) return out;
-      const date = item.rel || item.pred;
-      const inWindow = !!date && (!next || date < next.date);
-      return view === 'only' ? inWindow && date >= target.date : out || inWindow;
-    }
+    // umas y cartas que ya salieron en Global; las demas solo se muestran si se piden
+    const isReleased = (item, today) => !!item.rel && item.rel <= today;
 
     let scenario = null;             // escenario elegido
     let available = new Set();       // escenarios que se muestran
@@ -326,6 +318,17 @@
       return out;
     }
 
+    // que tan propia es de una pista y estilo: `score` ordena los buscadores (Dirt, distancia, estilo)
+    // y `off` dice que ahi no sirve
+    function fitFor(id, ctx) {
+      const own = axis => ctx[axis] !== undefined && requires(id, axis).includes(ctx[axis]);
+      const dirt = ctx.ground_type === 2 && own('ground_type');
+      const distance = own('distance_type');
+      const style = own('running_style');
+      const off = warnings(id, ctx).length > 0;
+      return { dirt, distance, style, off, score: off ? 0 : (dirt ? 4 : 0) + (distance ? 2 : 0) + (style ? 1 : 0) };
+    }
+
     /* ---------- recomendaciones de compra ---------- */
 
     // grupos propios (uma_moe_grupos.json): ids de factor o nombres
@@ -335,9 +338,10 @@
       const dist = course ? ['', 'sprint', 'mile', 'medium', 'long'][distanceType(Number(course.distance))] : (teamKey === 'dirt' ? 'mile' : teamKey);
       const dirt = course ? course.surface === 'Dirt' : teamKey === 'dirt';
       let list = [].concat(groups.generica || [], groups.estilo?.[style] || [], groups.distancia?.[dist] || [], dirt ? groups.dirt || [] : []);
+      const tracks = dirt ? [dist, 'dirt'] : [dist];          // Dirt suma las mezclas de Mile
       Object.entries(groups.combo || {}).forEach(([key, v]) => {
-        const k = key.toLowerCase();
-        if (style && k.includes(style) && k.includes(dist) && Array.isArray(v)) list = list.concat(v);
+        const [s, track] = key.toLowerCase().split('+').map(x => x.trim());
+        if (style && s === style && tracks.includes(track) && Array.isArray(v)) list = list.concat(v);
       });
       const byFactor = skillByFactor();
       list.forEach(x => {
@@ -360,15 +364,17 @@
       return byFactorCache;
     }
 
-    // habilidades que se pueden meter en una lista: las que tienen chispa blanca
+    // habilidades que se pueden meter en una lista: las que tienen chispa blanca y ya salieron en Global
     function heritablePool() {
       const map = skillByFactor();
-      return Object.entries(D.factors).filter(([k, f]) => f.t === 3 && map.has(k)).map(([k, f]) => ({ key: Number(k), name: f.n, id: map.get(k) }));
+      return Object.entries(D.factors).filter(([k, f]) => f.t === 3 && map.has(k) && S[map.get(k)].gl).map(([k, f]) => ({ key: Number(k), name: f.n, id: map.get(k) }));
     }
+    const factorSkill = key => skillByFactor().get(String(key));
 
     // listas propias: mismo formato que uma_moe_grupos.json (ids de chispa + `nombres`)
     const LIST_STYLES = ['front', 'pace', 'late', 'end'];
     const LIST_DISTANCES = ['sprint', 'mile', 'medium', 'long'];
+    const LIST_TRACKS = [...LIST_DISTANCES, 'dirt'];     // las mezclas van con estilo + pista
     function emptyGroups() {
       return { generica: [], estilo: Object.fromEntries(LIST_STYLES.map(k => [k, []])), distancia: Object.fromEntries(LIST_DISTANCES.map(k => [k, []])), dirt: [], combo: {}, nombres: {} };
     }
@@ -391,7 +397,7 @@
       out.dirt = items(raw.dirt);
       Object.entries(raw.combo && typeof raw.combo === 'object' ? raw.combo : {}).slice(0, 40).forEach(([name, list]) => {
         const parts = String(name).toLowerCase().split('+').map(x => x.trim());
-        if (parts.length === 2 && LIST_STYLES.includes(parts[0]) && LIST_DISTANCES.includes(parts[1])) {
+        if (parts.length === 2 && LIST_STYLES.includes(parts[0]) && LIST_TRACKS.includes(parts[1])) {
           const ids = items(list);
           if (ids.length) out.combo[parts.join('+')] = ids;
         }
@@ -747,9 +753,9 @@
 
     return {
       umaById, cardById, byName, skill, isNegative, isUnique, isEvolved, prerequisite, purchaseChain, totalCost,
-      scenarioById, scenarioWindow, isVisible, setScenario, scenarioSkills, includedBy, blockedBy, baseOf, recommendMissing, recommendCards, aptitudeAfter, APT_ORDER, evaluateEvolutions, isGold, canAdd, addWanted, cleanWanted, evolutionsOf, pasteDeck,
+      scenarioById, scenarioWindow, isReleased, setScenario, scenarioSkills, includedBy, blockedBy, baseOf, recommendMissing, recommendCards, aptitudeAfter, APT_ORDER, evaluateEvolutions, isGold, canAdd, addWanted, cleanWanted, evolutionsOf, pasteDeck,
       inheritance, sources, status, cardsGiving, context, activates, requires, position, situational, warnings,
-      recommend, groupSkillIds, heritablePool, emptyGroups, cleanGroups, LIST_STYLES, LIST_DISTANCES, affinity, sparks, parentCandidates, charOfCard, parentTargets, recommendParents, chosenParents,
+      recommend, groupSkillIds, heritablePool, factorSkill, fitFor, emptyGroups, cleanGroups, LIST_STYLES, LIST_DISTANCES, LIST_TRACKS, affinity, sparks, parentCandidates, charOfCard, parentTargets, recommendParents, chosenParents,
     };
   }
 

@@ -26,14 +26,16 @@ El README (en inglés) es para el público general; estas notas son para trabaja
   relations, scenarios, skills, umas). No editar a mano.
 - `cm.json`: **generado**, Champions Meeting con su pista y las habilidades que dependen de ella. La
   página no lo usa (se pidió dejarlo solo como dato).
-- `uma_moe_grupos.json`: lista de recomendaciones predeterminada (ids de chispa + `nombres`).
+- `uma_moe_grupos.json`: lista de recomendaciones del proyecto (ids de chispa + `nombres`), sale de la
+  lista que ajustó el usuario. Tras editarla hay que correr `actualizar_datos.py` (la copia en `data.js`).
 - `actualizar_datos.py`: solo librería estándar; baja de GameTora y uma.moe, genera `data.js` y
   `cm.json`. `FORMATO` (ahora 9) fuerza una reconstrucción al cambiar. `--forzar` baja todo otra vez.
 - `.github/workflows/actualizar-datos.yml`: cada lunes corre el actualizador y guarda `data.js` y
   `cm.json` si cambiaron.
 
-Estado guardado en el navegador: `utb.state` (vista, escenario, idioma, equipos, decks, filtros, listas
+Estado guardado en el navegador: `utb.state` (escenario, idioma, equipos, decks, filtros, listas
 propias y la lista activa) y `utb.owned` (umas, cartas y entrenadas del usuario). Nada de eso va al repo.
+La copia de seguridad («Mis datos») lleva equipos, decks y listas, y se carga en la misma ventana.
 
 ## Cómo probar
 
@@ -77,16 +79,37 @@ propias y la lista activa) y `utb.owned` (umas, cartas y entrenadas del usuario)
   uma.moe. No incluye el bono por G1 compartidas.
 - Contexto de activación: Team Trials usa solo superficie (turf/dirt) y distancia del equipo; Dirt usa
   Mile. El resto de claves de pista se consideran cumplidas.
+- Ya no hay selector de contenido: las recomendaciones solo usan umas y cartas publicadas en Global
+  (`isReleased`: `rel` ≤ hoy; sin `rel` cuenta como no publicada). En los buscadores, una casilla
+  muestra las que aún no salen. El escenario por defecto es el último ya estrenado.
+- Recomendadas para comprar: todas las doradas primero, luego las blancas.
+- La lista del proyecto es solo el punto de partida: al editarla se crea sola una copia propia.
+- En el editor de listas, clic en una habilidad abre su ficha; solo «+» la añade. El buscador solo
+  ofrece habilidades ya en Global (`gl`).
+- Los buscadores de habilidades ponen primero las exclusivas de Dirt, distancia y estilo (`fitFor`).
+  Dirt suma las de Mile. En las listas, las que nunca se activarían en el grupo van al final.
+- Grupos de las listas: las skills de pista que dependen de la **posición** no van en la distancia ni en
+  `dirt`, sino en `combo` estilo+pista (incluido Dirt). Criterio usado: ir primero → Front; mitad
+  delantera → Front y Pace; pelotón → Pace y Late; mitad trasera → Late y End.
+- Las de Generales no se ofrecen en otros grupos; una mezcla no ofrece lo que ya tienen su estilo o su
+  pista (`coveredBy`).
+- El usuario no quiere resúmenes en texto: solo la imagen de las 15 umas, que **se copia al portapapeles
+  y no se guarda como archivo**. Las imágenes para el `canvas` se cargan con CORS y `?canvas` en la URL
+  (para no reutilizar la copia sin CORS de la página).
 
 ## Hecho hasta ahora
 
 Tablero de 15 umas, deck con copiar/pegar y decks guardados, habilidades con condiciones, evoluciones
-como objetivo, escenario y filtro de contenido (Grand Masters), resumen, recomendador de padres (con
+como objetivo, escenario (Grand Masters ya estrenado), imagen de las 15 umas (sustituye al antiguo
+Resumen), recomendador de padres (con
 verde obligatoria, filtro de azules 9★, orden por skills o afinidad, aptitudes antes → después con la
 uma arriba), cartas sugeridas, listas de recomendaciones propias con exportar/importar `.json`,
 datos de Champions Meeting en `cm.json`, README en inglés, repositorio público con Pages.
 
 ## Pendiente: página de planificación de herencias
+
+**Aparcada por ahora.** Hay un primer diseño en la rama local `herencias` (sin subir); sus decisiones
+están en el `CLAUDE.md` de esa rama. Lo de abajo es el planteamiento original.
 
 Idea del usuario: una página (o vista) aparte para planear la herencia a fondo, centrada en las
 **chispas rosas** para que la uma objetivo pueda correr más G1; con padres, abuelos y bisabuelos;

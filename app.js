@@ -20,6 +20,7 @@
   const RARITY = { 1: 'R', 2: 'SR', 3: 'SSR' };
   const GRADE = { S: 8, A: 7, B: 6, C: 5, D: 4, E: 3, F: 2, G: 1 };
   const WINDOW = G.scenarioWindow(TODAY);
+  const CURRENT = D.scenarios.filter(s => s.date <= TODAY).pop();   // el escenario que ya esta en juego
 
   /* ---------- estado ---------- */
 
@@ -54,10 +55,8 @@
 
   const saved = store.get('utb.state', {});
   const state = {
-    // v2: el contenido del escenario que viene se ve por defecto
-    view: saved.v === 2 && ['now', 'with', 'only'].includes(saved.view) ? saved.view : 'with',
     v: 2,
-    scenario: saved.scenario === null || G.scenarioById.has(saved.scenario) ? saved.scenario : (WINDOW.target?.id ?? null),
+    scenario: saved.scenario === null || G.scenarioById.has(saved.scenario) ? saved.scenario : (CURRENT?.id ?? null),
     lang: saved.lang === 'es' || saved.lang === 'en' ? saved.lang : (navigator.language?.startsWith('es') ? 'es' : 'en'),
     teams: cleanTeams(saved.teams),
     sel: saved.sel || { key: 'sprint', i: 0 },
@@ -66,6 +65,7 @@
     rarities: Array.isArray(saved.rarities) ? saved.rarities.filter(r => RARITY[r]) : [3, 2, 1],
     types: Array.isArray(saved.types) ? saved.types.filter(x => TYPES.includes(x)) : [...TYPES],
     mine: { cards: saved.mine?.cards !== false, borrowed: saved.mine?.borrowed === true, umas: saved.mine?.umas !== false },
+    upcoming: { cards: saved.upcoming?.cards === true, umas: saved.upcoming?.umas === true },
     general: saved.general !== false,
     seekS: saved.seekS === true,
     blueFilter: ['same', 'any'].includes(saved.blueFilter) ? saved.blueFilter : '',
@@ -106,31 +106,32 @@
 
   /* ---------- contenido visible ---------- */
 
-  // en los buscadores se aplica la vista elegida; en listas de ayuda, todo lo alcanzable
-  const inView = item => G.isVisible(item, state.view, TODAY);
-  const reachable = item => G.isVisible(item, state.view === 'now' ? 'now' : 'with', TODAY);
-  const isNew = item => !!WINDOW.target && (item.rel || item.pred || '') >= WINDOW.target.date;
-  let reachableSkills = null;
+  // las recomendaciones solo usan lo que ya salio; en los buscadores se puede pedir tambien lo que viene
+  const reachable = item => G.isReleased(item, TODAY);
+  let releasedSkills = null;
   function skillVisible(id) {
     if (D.skills[id].gl) return true;
     if (state.scenario != null && D.skills[id].sce?.includes(state.scenario)) return true;
-    if (state.view === 'now') return false;
-    if (!reachableSkills) {
-      reachableSkills = new Set();
-      D.umas.filter(reachable).forEach(u => [...u.uniq, ...u.innate, ...u.awake, ...u.event].forEach(x => reachableSkills.add(x)));
-      D.cards.filter(reachable).forEach(c => [...c.events, ...c.hints].forEach(x => reachableSkills.add(x)));
+    if (!releasedSkills) {
+      releasedSkills = new Set();
+      D.umas.filter(reachable).forEach(u => [...u.uniq, ...u.innate, ...u.awake, ...u.event].forEach(x => releasedSkills.add(x)));
+      D.cards.filter(reachable).forEach(c => [...c.events, ...c.hints].forEach(x => releasedSkills.add(x)));
     }
-    return reachableSkills.has(id);
+    // si elegiste a mano una uma o carta que aun no sale, sus habilidades tambien cuentan
+    return releasedSkills.has(id) || G.sources(id, selected().slot, null).length > 0;
   }
   const shownScenarios = () => D.scenarios.filter(s => !WINDOW.next || s.date < WINDOW.next.date);
 
   /* ---------- piezas ---------- */
 
   const IMG = 'https://gametora.com/images/umamusume';
-  const umaImg = (u, cls = '') => `<img class="uma-img ${cls}" loading="lazy" alt="" src="${IMG}/characters/thumb/chara_stand_${u.cid}_${u.id}.png">`;
-  const cardImg = (c, cls = '') => `<img class="card-img ${cls}" loading="lazy" alt="" src="${IMG}/supports/support_card_s_${c.id}.png">`;
+  const umaSrc = u => `${IMG}/characters/thumb/chara_stand_${u.cid}_${u.id}.png`;
+  const cardSrc = c => `${IMG}/supports/support_card_s_${c.id}.png`;
+  const typeSrc = type => `${IMG}/icons/utx_ico_obtain_0${TYPES.indexOf(type)}.png`;
+  const umaImg = (u, cls = '') => `<img class="uma-img ${cls}" loading="lazy" alt="" src="${umaSrc(u)}">`;
+  const cardImg = (c, cls = '') => `<img class="card-img ${cls}" loading="lazy" alt="" src="${cardSrc(c)}">`;
   const skillImg = s => (s.icon ? `<img class="sk-img" loading="lazy" alt="" src="${IMG}/skill_icons/utx_ico_skill_${Number(s.icon)}.png">` : '<span class="sk-img"></span>');
-  const typeImg = type => `<img class="type-img" alt="${esc(TYPE_NAMES[type])}" src="${IMG}/icons/utx_ico_obtain_0${TYPES.indexOf(type)}.png">`;
+  const typeImg = type => `<img class="type-img" alt="${esc(TYPE_NAMES[type])}" src="${typeSrc(type)}">`;
   const umaLabel = u => u.name + (u.var ? ` (${u.var})` : '');
   const cardLabel = c => `${c.name} [${c.title || RARITY[c.rar]}]`;
   const cardShort = c => `${RARITY[c.rar]} ${TYPE_NAMES[c.type] || c.type} ${c.name}`;
@@ -140,7 +141,8 @@
   const newTag = item => {
     if (item.rel && item.rel <= TODAY) return '';
     const date = item.rel || item.pred;
-    return `<small class="soon" ${date ? `title="${esc(t('expected', date))}"` : ''}>${esc(t('notYet'))}</small>`;
+    // una fecha prevista ya pasada no dice nada
+    return `<small class="soon" ${date > TODAY ? `title="${esc(t('expected', date))}"` : ''}>${esc(t('notYet'))}</small>`;
   };
   const skillClass = s => (s.r === 6 ? 'evo' : s.r === 2 ? 'gold' : s.r >= 3 && s.r <= 5 ? 'uniq' : 'white');
   const skillChip = (id, extra = '') => {
@@ -148,7 +150,6 @@
     return `<button class="sk r${skillClass(s)}" data-action="info" data-id="${id}" title="${esc(s.desc)}">${skillImg(s)}<span>${esc(s.n)}${s.orig ? ` <i>(${esc(t('inherited'))})</i>` : ''}</span>${extra}</button>`;
   };
   const evoNeeds = groups_ => groups_.map(options => options.map(I.evo).join(` ${t('or')} `));
-  const skillName = id => (G.isEvolved(D.skills[id]) ? `${D.skills[id].n} (${t('buyWord')} ${D.skills[D.skills[id].pre].n})` : D.skills[id].n);
   const blockText = block => t(block.why === 'excluded' ? 'excludedBy' : 'includedIn', D.skills[block.by].n);
   const warnText = w => (w.code === 'noActivate'
     ? (w.needs.length ? t('noActivateNeeds', w.needs.join(t('and'))) : t('noActivate'))
@@ -192,15 +193,11 @@
     $('#scenarioLabel').textContent = t('scenario');
     $('#scenarioSelect').innerHTML = `<option value="">${esc(t('noScenario'))}</option>` + shownScenarios()
       .map(s => `<option value="${s.id}" ${s.id === state.scenario ? 'selected' : ''}>${esc(s.name)}${s.date > TODAY || s.est ? ` · ${esc(s.date)} ${esc(t('estimated'))}` : ''}</option>`).join('');
-    const name = WINDOW.target?.name;
-    $('#viewLabel').textContent = t('view');
-    $('#viewSelect').innerHTML = [['now', t('viewNow')], ['with', name && t('viewWith', name)], ['only', name && t('viewOnly', name)]]
-      .filter(([, label]) => label).map(([v, label]) => `<option value="${v}" ${v === state.view ? 'selected' : ''}>${esc(label)}</option>`).join('');
     $('#btnData').textContent = t('myData');
-    $('#btnOverview').textContent = t('overview');
+    $('#btnImage').textContent = t('image');
+    $('#btnImage').title = t('imageTitle');
     $('#btnLists').textContent = `${t('lists')}: ${activeList().name}`;
     $('#btnLists').title = t('listsTitle');
-    $('#btnShare').textContent = t('share');
     $('#board').setAttribute('aria-label', t('teamsTitle'));
     $('#editor').setAttribute('aria-label', t('slotTitle'));
   }
@@ -208,14 +205,12 @@
   let scenarioOpen = false;
   function renderScenario() {
     const s = G.scenarioById.get(state.scenario);
-    const notes = [];
-    if (state.view !== 'now' && WINDOW.next) notes.push(`<p class="note">${esc(t('viewNote', WINDOW.target.name, WINDOW.next.date))}</p>`);
-    if (!s) { $('#scenarioInfo').innerHTML = notes.length ? `<div class="strip">${notes.join('')}</div>` : ''; return; }
+    if (!s) { $('#scenarioInfo').innerHTML = ''; return; }
     const ids = G.scenarioSkills(s.id).sort((a, b) => D.skills[b].r - D.skills[a].r || D.skills[a].n.localeCompare(D.skills[b].n));
     $('#scenarioInfo').innerHTML = `<div class="strip">
       <details ${scenarioOpen ? 'open' : ''} id="scenarioDetails"><summary>${esc(t('scenarioSkills', s.name, ids.length))}</summary>
         ${ids.length ? `<div class="chips">${ids.map(id => skillChip(id)).join('')}</div><p class="note">${esc(t('scenarioHint'))}</p>` : `<p class="note">${esc(t('scenarioEmpty'))}</p>`}
-      </details>${notes.join('')}</div>`;
+      </details></div>`;
     $('#scenarioDetails').addEventListener('toggle', e => { scenarioOpen = e.target.open; });
   }
 
@@ -280,7 +275,7 @@
   function evolutionBlock(u) {
     const list = G.evolutionsOf(u.id);
     if (!list.length) return '';
-    const arrives = WINDOW.target ? `<p class="note">${esc(t('evoNote', WINDOW.target.name))}</p>` : '';
+    const arrives = WINDOW.target?.date > TODAY ? `<p class="note">${esc(t('evoNote', WINDOW.target.name))}</p>` : '';
     return `<details class="evos"><summary>${esc(t('evolutions'))} (${list.length})</summary>
       ${list.map(e => `<div class="evo-row">${skillChip(e.from)}<span>→</span>${skillChip(e.to)}
         <ul>${evoNeeds(e.groups).map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`).join('')}
@@ -289,27 +284,34 @@
 
   // cada evolucion de la uma, juzgada para este puesto
   function evolutionAdvice(slot, key, talent) {
-    const list = G.evaluateEvolutions(slot, { teamKey: key, talent });
+    // las que ya pediste salen de aqui; vuelven si las quitas de «Habilidades que quiero»
+    const list = G.evaluateEvolutions(slot, { teamKey: key, talent }).filter(e => !slot.wanted.includes(e.to));
     if (!list.length) return '';
     const effects = id => (D.skills[id].cond[0]?.[2] || []).map(e => I.effect(e, D.skills[id].deb)).join(' · ');
     const VERDICT = { fit: ['ok', 'evoFit'], ok: ['chance', 'evoOk'], depends: ['warn', 'evoDepends'], no: ['bad', 'evoNo'] };
-    return `<h3>${esc(t('evolutions'))}</h3><ul class="list">${list.map(e => {
+    return `<h3>${esc(t('evolutions'))}</h3><ul class="list tight">${list.map(e => {
       const [cls, label] = VERDICT[e.verdict];
-      const on = slot.wanted.includes(e.to);
-      const block = on ? null : G.blockedBy(e.to, slot.wanted);
-      const button = on ? `<span class="badge ok">${esc(t('added'))}</span>`
-        : block ? `<span class="note">${esc(blockText(block))}</span>`
-          : !G.canAdd(e.to, slot, talent) ? `<span class="note">${esc(t('goldNeedDeck', D.skills[e.from].n))}</span>`
-            : `<button class="add" data-action="addSkill" data-id="${e.to}" aria-label="${esc(t('add'))}">+</button>`;
+      const block = G.blockedBy(e.to, slot.wanted);
+      const can = !block && G.canAdd(e.to, slot, talent);
+      const why = block ? blockText(block) : can ? '' : t('goldNeedDeck', D.skills[e.from].n);
+      const warns = [...e.warnings.map(warnText),
+        ...(e.styleNeeds.length ? [t('evoReqStyle', e.styleNeeds.map(n => L.STYLE_NAMES[Object.keys(L.STYLES)[n - 1]]).join(' / '))] : [])];
       return `<li class="${cls}">
-        <div class="row">${skillChip(e.to)}<span class="badge ${cls}">${esc(t(label))}</span>${button}</div>
-        <p class="note">${esc(t('buyWord'))} <b>${esc(D.skills[e.from].n)}</b> (${esc(statusLabel(e.status.code))})</p>
-        <p class="note">${esc(t('evoWord'))}: ${esc(effects(e.to))}<br>${esc(t('goldWord'))}: ${esc(effects(e.from))}</p>
-        <p class="note">${esc(t('evolveNeeds'))}: ${evoNeeds(e.groups).map(esc).join(' · ')}</p>
-        ${e.warnings.map(w => `<p class="note warn-text">⚠ ${esc(warnText(w))}</p>`).join('')}
-        ${e.styleNeeds.length ? `<p class="note warn-text">⚠ ${esc(t('evoReqStyle', e.styleNeeds.map(n => L.STYLE_NAMES[Object.keys(L.STYLES)[n - 1]]).join(' / ')))}</p>` : ''}
+        <div class="row">${skillChip(e.to)}<span class="badge ${cls}">${esc(t(label))}</span>${can ? `<button class="add" data-action="addSkill" data-id="${e.to}" aria-label="${esc(t('add'))}">+</button>` : ''}</div>
+        <details class="req"><summary>${esc(t('buyWord'))} <b>${esc(D.skills[e.from].n)}</b> · ${esc(statusLabel(e.status.code))}${warns.length ? ' · ⚠' : ''}</summary>
+          ${why ? `<p class="note">${esc(why)}</p>` : ''}
+          <p class="note">${esc(t('evoWord'))}: ${esc(effects(e.to))}<br>${esc(t('goldWord'))}: ${esc(effects(e.from))}</p>
+          <p class="note">${esc(t('evolveNeeds'))}: ${evoNeeds(e.groups).map(esc).join(' · ')}</p>
+          ${warns.map(w => `<p class="note warn-text">⚠ ${esc(w)}</p>`).join('')}
+        </details>
       </li>`;
     }).join('')}</ul>`;
+  }
+
+  // lo que se puede comprar: primero todas las doradas, despues las blancas, cada grupo por puntuacion
+  function buyList(slot, key, talent) {
+    const all = G.recommend(slot, { teamKey: key, groups, talent }).filter(r => skillVisible(r.id));
+    return { golds: all.filter(r => D.skills[r.id].r === 2), whites: all.filter(r => D.skills[r.id].r !== 2) };
   }
 
   function renderEditor() {
@@ -358,15 +360,15 @@
     const stuck = id => G.isGold(id) && !G.canAdd(id, slot, talent);
     const states = slot.wanted.map(id => ({ id, st: G.status(id, slot, talent) })).sort((a, b) => stuck(b.id) - stuck(a.id));
     const ctx = ctxOf(slot, key);
+    const requirements = list => `<details class="req"><summary>${esc(t('evolveNeeds'))}</summary><small>${evoNeeds(list).map(esc).join(' · ')}</small></details>`;
     const wantedRows = states.map(({ id, st }) => {
       const cls = STATUS_CLASS[st.code];
       const note = statusNote(st);
       const isEvo = G.isEvolved(D.skills[id]);
       // una evo pide comprar su dorada y cumplir requisitos; la dorada ofrece cambiarse por la evo
       const evolved = isEvo
-        ? G.evolutionsOf(u.id).filter(e => e.to === id).map(e => `<div class="evo-line">${esc(t('buyWord'))} ${skillChip(e.from)}<small>${esc(t('evolveNeeds'))}: ${evoNeeds(e.groups).map(esc).join(' · ')}</small>
-            <button data-action="unEvolve" data-id="${id}">${esc(t('keepGold'))}</button></div>`).join('')
-        : G.evolutionsOf(u.id, id).map(e => `<div class="evo-line">⬆ ${esc(t('evolvesTo'))} ${skillChip(e.to)}${G.canAdd(e.to, slot, talent) ? `<button data-action="addSkill" data-id="${e.to}">${esc(t('useEvo'))}</button>` : ''}<small>${evoNeeds(e.groups).map(esc).join(' · ')}</small></div>`).join('');
+        ? G.evolutionsOf(u.id).filter(e => e.to === id).map(e => `<div class="evo-line">${esc(t('buyWord'))} ${skillChip(e.from)}<button data-action="unEvolve" data-id="${id}">${esc(t('keepGold'))}</button>${requirements(e.groups)}</div>`).join('')
+        : G.evolutionsOf(u.id, id).map(e => `<div class="evo-line">⬆ ${skillChip(e.to)}${G.canAdd(e.to, slot, talent) ? `<button data-action="addSkill" data-id="${e.to}">${esc(t('useEvo'))}</button>` : ''}${requirements(e.groups)}</div>`).join('');
       const alert = stuck(id) ? `<p class="stuck-note">⚠ ${esc(t('stuckGold'))} <button data-action="dropSkill" data-id="${id}">${esc(t('removeShort'))}</button></p>` : '';
       return `<li class="${stuck(id) ? 'stuck' : cls}">
         ${alert}<div class="row">${skillChip(id)}<span class="badge ${cls}">${esc(statusLabel(st.code))}</span><button class="x" data-action="dropSkill" data-id="${id}" aria-label="${esc(t('removeShort'))}">×</button></div>
@@ -377,13 +379,15 @@
       </li>`;
     }).join('');
 
-    const recs = G.recommend(slot, { teamKey: key, groups, talent }).filter(r => skillVisible(r.id));
+    const recs = buyList(slot, key, talent);
     const why = I18n.UI[I.lang].why;
-    const recRows = recs.slice(0, 18).map(r => `<li>
+    const recRow = r => `<li>
         <div class="row">${skillChip(r.id)}<span class="cost">${r.cost || '?'} SP</span><button class="add" data-action="addSkill" data-id="${r.id}" aria-label="${esc(t('add'))}">+</button></div>
-        <div class="srcs">${r.reasons.map(x => `<span class="why">${esc(why[x])}</span>`).join('')}${sourceChips(r.sources)}</div>
+        <div class="srcs">${r.reasons.filter(x => x !== 'gold').map(x => `<span class="why">${esc(why[x])}</span>`).join('')}${sourceChips(r.sources)}</div>
         ${r.warnings.map(w => `<p class="note warn-text">⚠ ${esc(warnText(w))}</p>`).join('')}
-      </li>`).join('');
+      </li>`;
+    const recSection = (title, list) => (list.length ? `<h4>${esc(title)} (${list.length})</h4><ul class="list">${list.map(recRow).join('')}</ul>` : '');
+    const recRows = recSection(t('goldSection'), recs.golds) + recSection(t('whiteSection'), recs.whites.slice(0, 15));
 
     const missing = G.recommendMissing(slot, { teamKey: key, groups, talent }).filter(r => skillVisible(r.id));
     const missingRows = missing.slice(0, 10).map(r => `<li class="inherit">
@@ -424,8 +428,8 @@
           ${evolutionAdvice(slot, key, talent)}
           <h3>${esc(t('recommended'))}</h3>
           <p class="note">${esc(t('recNote'))}</p>
-          ${recs.length ? `<button data-action="addTop">${esc(t('addTop'))}</button>` : ''}
-          <ul class="list">${recRows || `<li class="hint">${esc(t('recEmpty'))}</li>`}</ul>
+          ${recRows ? `<button data-action="addTop">${esc(t('addTop'))}</button>` : ''}
+          ${recRows || `<ul class="list"><li class="hint">${esc(t('recEmpty'))}</li></ul>`}
           ${missingRows ? `<h4>${esc(t('missingRec'))}</h4><ul class="list">${missingRows}</ul>` : ''}
         </div>
         <div>${renderInheritance(slot, states, weak)}</div>
@@ -614,55 +618,142 @@
       <p class="note">${esc(t('plannerNote'))} ${esc(t('aptNote'))}</p>`, 'wide');
   }
 
-  /* ---------- resumen ---------- */
+  /* ---------- imagen de los equipos ---------- */
 
-  function overviewDialog() {
-    picker = {};
-    const missingCards = new Map();
-    const sparksNeeded = new Map();
-    const rows = [];
-    const note = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v); };
-    TT.forEach(key => team(key).forEach((slot, i) => {
-      const u = G.umaById.get(slot.uma);
-      if (!u) return;
-      const where = `${L.DIST_NAMES[key]} ${i + 1}`;
-      const parts = { inherit: [], potential: [], gold: [], scenario: [], none: [] };
-      slot.wanted.forEach(id => {
-        const st = G.status(id, slot, talentOf(slot));
-        const name = skillName(id);
-        if (st.code === 'inherit' || st.code === 'inheritWhite') {
-          const s = D.skills[st.inherit.factorSkill].n;
-          parts.inherit.push(s); note(sparksNeeded, s, where);
+  const STYLE_COLORS = { front: '#d9534f', pace: '#3fa34d', late: '#3b82d6', end: '#8f5bd0' };
+  // el parametro evita reutilizar la copia sin CORS que ya cargo la pagina, que no dejaria exportar
+  const loadImage = src => new Promise(done => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = `${src}?canvas`;
+  });
+
+  // las 15 umas en 5 columnas: retrato, nombre, estilo y sus cartas
+  async function drawTeams() {
+    const CW = 272, CH = 272, GAP = 12, TOP = 48, HEAD = 36;
+    const filled = TT.flatMap(key => team(key)).filter(s => G.umaById.has(s.uma));
+    const srcs = new Set(filled.flatMap(s => [umaSrc(G.umaById.get(s.uma)),
+      ...s.deck.filter(Boolean).flatMap(id => [cardSrc(G.cardById.get(id)), typeSrc(G.cardById.get(id).type)])]));
+    const images = new Map(await Promise.all([...srcs].map(async src => [src, await loadImage(src)])));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = GAP + TT.length * (CW + GAP);
+    canvas.height = TOP + HEAD + 3 * (CH + GAP) + GAP;
+    const c = canvas.getContext('2d');
+    const box = (x, y, w, h, r, fill, stroke, line = 1) => {
+      c.beginPath();
+      c.roundRect(x, y, w, h, r);
+      if (fill) { c.fillStyle = fill; c.fill(); }
+      if (stroke) { c.strokeStyle = stroke; c.lineWidth = line; c.stroke(); }
+    };
+    const font = (size, bold) => { c.font = `${bold ? '700 ' : ''}${size}px system-ui, "Segoe UI", sans-serif`; };
+    const text = (str, x, y, { size = 14, bold = false, color = '#e8e9f0', align = 'left', max = 0 } = {}) => {
+      font(size, bold);
+      let s = str;
+      if (max && c.measureText(s).width > max) {
+        while (s.length > 1 && c.measureText(`${s}…`).width > max) s = s.slice(0, -1);
+        s += '…';
+      }
+      c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle';
+      c.fillText(s, x, y);
+    };
+
+    box(0, 0, canvas.width, canvas.height, 0, '#12131a');
+    const scenario = G.scenarioById.get(state.scenario);
+    text(`Team Trials${scenario ? ` · ${scenario.name}` : ''}`, GAP, TOP / 2 + 4, { size: 22, bold: true });
+    text('Uma Team Builder', canvas.width - GAP, TOP / 2 + 4, { color: '#9a9fb3', align: 'right' });
+
+    TT.forEach((key, col) => {
+      const x = GAP + col * (CW + GAP);
+      const green = c.createLinearGradient(0, TOP, 0, TOP + HEAD);
+      green.addColorStop(0, '#5cae33'); green.addColorStop(1, '#3d8b1c');
+      box(x, TOP, CW, HEAD, 10, green);
+      text(L.DIST_NAMES[key], x + CW / 2, TOP + HEAD / 2, { size: 18, bold: true, color: '#fff', align: 'center' });
+
+      team(key).forEach((slot, i) => {
+        const y = TOP + HEAD + GAP + i * (CH + GAP);
+        const u = G.umaById.get(slot.uma);
+        box(x, y, CW, CH, 10, u ? '#242735' : '#1b1d27', '#343849');
+        if (!u) { text(t('umaN', i + 1), x + CW / 2, y + CH / 2, { color: '#9a9fb3', align: 'center' }); return; }
+
+        const face = images.get(umaSrc(u));
+        c.save();
+        c.beginPath(); c.arc(x + 50, y + 48, 38, 0, Math.PI * 2);
+        c.fillStyle = '#ffffff22'; c.fill(); c.clip();
+        if (face) c.drawImage(face, x + 12, y + 10, 76, 76);
+        c.restore();
+        c.beginPath(); c.arc(x + 50, y + 48, 38, 0, Math.PI * 2);
+        c.strokeStyle = '#d9a93a'; c.lineWidth = 3; c.stroke();
+
+        const tx = x + 100, max = CW - 108;
+        text(u.name, tx, y + 24, { size: 16, bold: true, max });
+        if (u.var) text(u.var, tx, y + 45, { size: 12, color: '#9a9fb3', max });
+        if (slot.style) {
+          const label = L.STYLE_NAMES[slot.style];
+          font(12, true);
+          box(tx, y + 58, c.measureText(label).width + 18, 20, 10, STYLE_COLORS[slot.style]);
+          text(label, tx + 9, y + 69, { size: 12, bold: true, color: '#fff' });
         }
-        if (st.code === 'inheritWhite' || st.code === 'whiteOnly') parts.gold.push(name);
-        if (st.code === 'locked') parts.potential.push(`${name} (Lv${Math.min(...st.sources.filter(x => x.level).map(x => x.level))})`);
-        if (st.code === 'scenario') parts.scenario.push(name);
-        if (st.code === 'none') parts.none.push(name);
+
+        slot.deck.forEach((id, n) => {
+          const cx = x + 10 + (n % 3) * 86, cy = y + 96 + Math.floor(n / 3) * 86;
+          const card = G.cardById.get(id);
+          if (!card) {
+            c.setLineDash([4, 4]); box(cx, cy, 80, 80, 8, null, '#343849'); c.setLineDash([]);
+            return;
+          }
+          const art = images.get(cardSrc(card));
+          if (art) c.drawImage(art, cx, cy, 80, 80);
+          else { box(cx, cy, 80, 80, 8, '#1b1d27', '#343849'); text(card.name, cx + 40, cy + 40, { size: 11, align: 'center', max: 74 }); }
+          const type = images.get(typeSrc(card.type));
+          if (type) c.drawImage(type, cx + 56, cy - 3, 27, 27);
+          if (n === 5) {
+            box(cx, cy, 80, 80, 8, null, '#f2cf63', 2);
+            box(cx + 2, cy + 62, 76, 16, 4, '#000000cc');
+            text(t('borrowed'), cx + 40, cy + 70, { size: 11, bold: true, color: '#f2cf63', align: 'center', max: 72 });
+          }
+        });
       });
-      const cards = slot.deck.map((id, n) => (id ? { c: G.cardById.get(id), borrowed: n === 5 } : null)).filter(Boolean);
-      if (has('cards')) cards.filter(x => !x.borrowed && !owned.cards[x.c.id]).forEach(x => note(missingCards, cardShort(x.c), where));
-      const parents = slot.parents.map(id => owned.vets.find(v => v.id === id)).filter(Boolean).map(v => G.umaById.get(v.card)).filter(Boolean);
-      const sum = I18n.UI[I.lang].sum;
-      const lines = Object.entries(parts).filter(([, l]) => l.length).map(([k, l]) => `<small class="${k === 'gold' ? 'bad-text' : ''}"><b>${esc(sum[k])}:</b> ${esc([...new Set(l)].join(', '))}</small>`).join('');
-      const empty = 6 - cards.length;
-      rows.push(`<button class="over-row" data-action="goSlot" data-key="${esc(key)}" data-i="${i}">
-        ${umaImg(u)}<span class="over-who"><b>${esc(umaLabel(u))}</b><small>${esc(where)} · ${esc(slot.style ? L.STYLE_NAMES[slot.style] : t('noStyle'))}</small>
-          <small>${esc(t('nSkills', slot.wanted.length))} · ${G.totalCost(slot.wanted, u)} SP</small></span>
-        <span class="over-deck">${miniDeck(slot.deck)}${empty ? `<small class="warn-text">${esc(t('emptyCards', empty))}</small>` : ''}
-          ${parents.length ? `<small>${esc(t('parentsTitle'))}: ${parents.map(p => esc(p.name)).join(' + ')}</small>` : ''}</span>
-        <span class="over-notes">${lines || `<small class="ok-text">${esc(t('slotReady'))}</small>`}</span></button>`);
-    }));
-    const total = map => [...map].sort((a, b) => b[1].length - a[1].length).map(([k, v]) => `<li><b>${esc(k)}</b> <small>${esc(v.join(', '))}</small></li>`).join('');
-    openDialog(t('overview'), rows.length ? `${rows.join('')}
-      ${sparksNeeded.size ? `<h3>${esc(t('overSparks'))}</h3><ul>${total(sparksNeeded)}</ul>` : ''}
-      ${missingCards.size ? `<h3>${esc(t('overCards'))}</h3><ul>${total(missingCards)}</ul>` : ''}` : `<p class="hint">${esc(t('overEmpty'))}</p>`);
+    });
+    return canvas;
+  }
+
+  // la imagen solo se muestra y se copia al portapapeles; no se guarda ningun archivo
+  let teamShot = null;
+  async function imageDialog() {
+    picker = {};
+    teamShot = null;
+    if (!TT.some(key => team(key).some(s => s.uma))) { openDialog(t('imageTitle'), `<p class="hint">${esc(t('imageEmpty'))}</p>`); return; }
+    openDialog(t('imageTitle'), `<p class="tools"><button class="primary" data-action="imageCopy" disabled>${esc(t('imageCopy'))}</button></p>
+      <div id="teamShot" class="team-shot"><p class="hint">${esc(t('imageDrawing'))}</p></div>`, 'wide');
+    const holder = $('#teamShot');
+    const canvas = await drawTeams();
+    const blob = await new Promise(done => canvas.toBlob(done, 'image/png'));
+    if (!holder.isConnected) return;   // se cerro o se cambio de ventana mientras se dibujaba
+    teamShot = blob;
+    const img = new Image();
+    img.alt = t('imageTitle');
+    img.src = canvas.toDataURL('image/png');
+    holder.replaceChildren(img);
+    $('[data-action="imageCopy"]').disabled = false;
+  }
+
+  async function copyImage() {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': teamShot })]);
+      toast(t('imageCopied'));
+    } catch {
+      toast(t('imageNoCopy'));
+    }
   }
 
   function render() {
     I.lang = state.lang;
     if (!allLists().some(l => l.id === state.listActive)) state.listActive = 'default';
     groups = activeList().groups;
-    reachableSkills = null;
+    releasedSkills = null;
     G.setScenario(state.scenario, shownScenarios().map(s => s.id));
     selected();
     renderHeader();
@@ -703,26 +794,48 @@
   function showPicker() {
     const { kind } = picker;
     if (kind === 'planner') { plannerDialog(); return; }
+    if (kind === 'lists') { listsDialog(); $('#listPool').scrollTop = listUi.top; dialog.scrollTop = listUi.page; return; }
     if (kind === 'uma') {
-      openDialog(t('pickUma'), filterBar(has('umas') ? check('mine', t('onlyMine'), picker.mine) : ''));
+      openDialog(t('pickUma'), filterBar(`${has('umas') ? check('mine', t('onlyMine'), picker.mine) : ''}${check('upcoming', t('showUpcomingUmas'), picker.upcoming)}`));
     } else if (kind === 'card') {
       openDialog(picker.n === 5 ? t('borrowedCard') : t('card', picker.n + 1),
-        filterBar(`${has('cards') ? check('mine', t('onlyMine'), picker.mine) : ''}<small>${esc(t('searchSkillHint'))}</small>`, cardFilters()));
+        filterBar(`${has('cards') ? check('mine', t('onlyMine'), picker.mine) : ''}${check('upcoming', t('showUpcomingCards'), picker.upcoming)}<small>${esc(t('searchSkillHint'))}</small>`, cardFilters()));
     } else {
-      openDialog(t('addSkills'), filterBar(check('fit', t('onlyActive'), picker.fit)));
+      const { key, slot } = selected();
+      const where = [key === 'dirt' ? 'Dirt (Mile)' : L.DIST_NAMES[key], L.STYLE_NAMES[slot.style]].filter(Boolean).join(' · ');
+      openDialog(t('addSkills'), filterBar(check('fit', t('onlyActive', where), picker.fit), `<p class="note">${esc(t('onlyActiveHint'))}</p>`));
     }
     renderResults();
   }
 
-  const onlyMine = kind => state.view !== 'only' && has(kind);
-  function pickUma() { picker = { kind: 'uma', q: '', mine: onlyMine('umas') && state.mine.umas }; showPicker(); }
-  function pickCard(n) { picker = { kind: 'card', n, q: '', mine: onlyMine('cards') && state.mine[n === 5 ? 'borrowed' : 'cards'] }; showPicker(); }
+  function pickUma() { picker = { kind: 'uma', q: '', mine: has('umas') && state.mine.umas, upcoming: state.upcoming.umas }; showPicker(); }
+  function pickCard(n) { picker = { kind: 'card', n, q: '', mine: has('cards') && state.mine[n === 5 ? 'borrowed' : 'cards'], upcoming: state.upcoming.cards }; showPicker(); }
+  // «solo las mias» no esconde las que aun no salen cuando las pides: no se pueden tener todavia
+  const listed = (item, kind) => (reachable(item) ? !picker.mine || !!owned[kind][item.id] : !!picker.upcoming);
+  // las que vienen van arriba, por fecha prevista
+  const soonFirst = (a, b) => (reachable(a) - reachable(b)) || (reachable(a) ? 0 : (a.rel || a.pred || '9').localeCompare(b.rel || b.pred || '9'));
   function pickSkill() { picker = { kind: 'skill', q: '', fit: true, all: false }; showPicker(); }
 
   const ownButton = (kind, id) => {
     const on = !!owned[kind][id];
     return `<button class="own${on ? ' on' : ''}" data-action="own" data-kind="${kind}" data-id="${id}" aria-pressed="${on}" title="${esc(t(on ? 'owned' : 'markOwned'))}">${on ? '★' : '☆'}</button>`;
   };
+
+  // separa las habilidades propias de la pista o el estilo, de las mas especificas a las menos
+  function ownGroups(items, ctx, idOf = x => x) {
+    const found = new Map();
+    items.forEach(item => {
+      const fit = G.fitFor(idOf(item), ctx);
+      if (!fit.score) return;
+      if (!found.has(fit.score)) {
+        const names = [fit.dirt && 'Dirt', fit.distance && Object.values(L.DIST_NAMES)[ctx.distance_type - 1],
+          fit.style && Object.values(L.STYLE_NAMES)[ctx.running_style - 1]].filter(Boolean);
+        found.set(fit.score, { title: t('ownOf', names.join(' + ')), items: [] });
+      }
+      found.get(fit.score).items.push(item);
+    });
+    return [...found].sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  }
 
   // condiciones en una linea, para las listas
   function shortCondition(id) {
@@ -745,8 +858,8 @@
       const surface = key === 'dirt' ? 'dirt' : 'turf';
       const used = new Set(TT.flatMap(k => team(k)).filter(s => s !== slot).map(s => G.umaById.get(s.uma)?.cid).filter(Boolean));
       const score = u => GRADE[grade(u, dist)] * 2 + GRADE[grade(u, surface)] * 2 + (slot.style ? GRADE[grade(u, slot.style)] : 0);
-      const list = D.umas.filter(u => inView(u) && (!picker.mine || owned.umas[u.id]) && (!q || L.norm(umaLabel(u) + ' ' + u.title).includes(q)))
-        .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+      const list = D.umas.filter(u => listed(u, 'umas') && (!q || L.norm(umaLabel(u) + ' ' + u.title).includes(q)))
+        .sort((a, b) => soonFirst(a, b) || score(b) - score(a) || a.name.localeCompare(b.name));
       box.className = 'results grid';
       box.innerHTML = list.map(u => `<div class="pick-wrap">${ownButton('umas', u.id)}<button class="pick${used.has(u.cid) ? ' used' : ''}" data-action="setUma" data-id="${u.id}">
         ${umaImg(u)}<span><b>${esc(umaLabel(u))}</b> ${newTag(u)}
@@ -762,12 +875,14 @@
       const others = slot.deck.filter((id, n) => id && n !== picker.n).map(id => G.cardById.get(id).cid);
       const gives = c => slot.wanted.filter(w => [...c.hints, ...c.events].some(x => x === w || G.purchaseChain(x).includes(w)));
       const matchSkill = c => q.length > 2 && [...c.hints, ...c.events].some(id => D.skills[id] && L.norm(D.skills[id].n).includes(q));
-      const list = D.cards.filter(c => inView(c) && (!picker.mine || owned.cards[c.id]) && state.types.includes(c.type)
+      const list = D.cards.filter(c => listed(c, 'cards') && state.types.includes(c.type)
           && state.rarities.includes(c.rar) && (!q || L.norm(c.name + ' ' + c.title).includes(q) || matchSkill(c)))
         .map(c => ({ c, g: gives(c) }))
-        .sort((a, b) => b.g.length - a.g.length || b.c.rar - a.c.rar || (owned.cards[b.c.id]?.lb ?? -1) - (owned.cards[a.c.id]?.lb ?? -1));
+        .sort((a, b) => soonFirst(a.c, b.c) || b.g.length - a.g.length || b.c.rar - a.c.rar || (owned.cards[b.c.id]?.lb ?? -1) - (owned.cards[a.c.id]?.lb ?? -1));
+      // tope por separado para que las que vienen no dejen fuera a las que ya salieron
+      const shown = [...list.filter(x => !reachable(x.c)).slice(0, 60), ...list.filter(x => reachable(x.c)).slice(0, 150)];
       box.className = 'results grid';
-      box.innerHTML = list.slice(0, 150).map(({ c, g }) => {
+      box.innerHTML = shown.map(({ c, g }) => {
         const blocked = (u && c.cid === u.cid) || others.includes(c.cid);
         const skills = [...new Set([...c.events, ...c.hints])].filter(id => D.skills[id]);
         return `<div class="pick-wrap">${ownButton('cards', c.id)}<button class="pick" data-action="setCard" data-id="${c.id}" ${blocked ? 'disabled' : ''}>
@@ -827,13 +942,18 @@
       .filter(e => !inUse(e.to) && matches(e.to) && shown(e.to)).map(e => e.to) : [];
     // doradas: con hueco en el deck van primero (se consiguen ya, o anadiendo una carta)
     const golds = open.filter(id => isGoldRow(id) && (G.canAdd(id, slot, talent) || giversFor(id).length))
-      .map(id => ({ id, pref: preferred.has(id), can: G.canAdd(id, slot, talent) }))
-      .sort((a, b) => (b.can - a.can) || (b.pref - a.pref) || D.skills[a.id].n.localeCompare(D.skills[b.id].n)).map(x => x.id);
+      .map(id => ({ id, pref: preferred.has(id), can: G.canAdd(id, slot, talent), own: G.fitFor(id, ctx).score }))
+      .sort((a, b) => (b.can - a.can) || (b.own - a.own) || (b.pref - a.pref) || D.skills[a.id].n.localeCompare(D.skills[b.id].n)).map(x => x.id);
     const hidden = open.filter(id => isGoldRow(id) && !golds.includes(id));
     const goldTop = deckFull ? [] : golds.slice(0, q ? 80 : 15);
 
     const eligible = new Set(open.filter(id => !isCircle(id) && !goldTop.includes(id)
       && (!isGoldRow(id) || golds.includes(id) || picker.all || q)));
+    // las propias de la distancia y el estilo de este puesto van antes que el resto
+    const byOwn = (a, b) => (preferred.has(b) - preferred.has(a)) || (q ? 0 : rank[G.status(a, slot, talent).code] - rank[G.status(b, slot, talent).code])
+      || D.skills[a].n.localeCompare(D.skills[b].n);
+    const own = ownGroups([...eligible], ctx).map(g => ({ title: g.title, items: g.items.sort(byOwn) }));
+    own.forEach(g => g.items.forEach(id => eligible.delete(id)));
     const missing = G.recommendMissing(slot, options).map(r => r.id).filter(id => eligible.has(id));
     const available = G.recommend(slot, options).filter(r => !r.warnings.length && !r.depends && eligible.has(r.id) && !missing.includes(r.id)).slice(0, 12).map(r => r.id);
     const first = new Set([...missing, ...available]);
@@ -850,6 +970,7 @@
     const toggleAll = hidden.length ? `<div class="hidden-note">${check('all', t('showAll'), picker.all)} <small>${esc(t('hiddenCount', hidden.length))}</small></div>` : '';
     const body = section(t('evolutions'), evos)
       + section(t('goldSection'), goldTop)
+      + own.map(g => section(g.title, g.items)).join('')
       + section(t('missingRec'), missing)
       + section(t('availableRec'), available)
       + section(t('others'), others.slice(0, 80))
@@ -903,6 +1024,7 @@
       <p>${esc(s.desc)}</p>
       <p><b>${own || evolved ? esc(t('auto')) : esc(s.cost ?? '?') + ' SP'}</b> · <b>${esc(t('inheritance'))}:</b> ${esc(how)}</p>
       ${scen.length ? `<p><b>${esc(t('scenarios'))}:</b> ${scen.map(x => esc(x.name)).join(', ')}</p>` : ''}
+      ${recommendedRow(id)}
       ${evos.map(e => `<div class="evo-row">${skillChip(e.from)}<span>→</span>${skillChip(e.to)}<p><b>${esc(t('evolveNeeds'))}</b></p><ul>${evoNeeds(e.groups).map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`).join('')}
       <h3>${esc(t('conditions'))}</h3>
       ${conditionBlock(s) || `<p class="hint">${esc(t('none'))}</p>`}
@@ -946,11 +1068,18 @@
     </div>`).join('') || `<p class="hint">${esc(t('noDecks'))}</p>`);
   }
 
-  /* ---------- mis datos y compartir ---------- */
+  /* ---------- mis datos ---------- */
 
   function dataDialog() {
     picker = {};
     openDialog(t('myData'), `
+      <h3>${esc(t('backupTitle'))}</h3>
+      <p class="note">${esc(t('backupIntro'))}</p>
+      <p class="tools">
+        <button data-action="download">${esc(t('download'))}</button>
+        <label class="button">${esc(t('upload'))} <input type="file" id="teamFile" accept=".json,application/json" hidden></label>
+      </p>
+      <h3>${esc(t('gameTitle'))}</h3>
       <p>${esc(t('dataIntro'))} <a href="https://github.com/Werseter/umadump" target="_blank" rel="noopener">umadump</a></p>
       <label class="drop" id="drop">${esc(t('drop'))}
         <input type="file" id="files" accept=".json,application/json" multiple></label>
@@ -962,11 +1091,25 @@
       <p class="tools"><button data-action="clearOwned">${esc(t('deleteData'))}</button></p>`);
   }
 
+  // el archivo de copia: equipos, decks guardados y tus listas de recomendadas
+  const backup = () => ({ app: 'uma-team-builder', teams: state.teams, decks: state.decks, lists: state.lists, listActive: state.listActive });
+  function restore(json) {
+    state.teams = cleanTeams(json.teams);
+    const incoming = cleanDecks(json.decks);
+    state.decks = [...state.decks.filter(d => !incoming.some(x => x.name === d.name)), ...incoming];
+    const lists = cleanLists(json.lists);
+    state.lists = [...state.lists.filter(l => !lists.some(x => x.id === l.id || x.name === l.name)), ...lists];
+    if (lists.some(l => l.id === json.listActive)) state.listActive = json.listActive;
+  }
+
   async function loadFiles(files) {
     const done = [];
+    let teams = false;
     for (const file of files) {
       try {
-        const json = JSON.parse((await file.text()).replace(/^﻿/, ''));
+        const json = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+        // arrastrado aqui tambien vale un archivo de copia
+        if (json?.app === 'uma-team-builder') { restore(json); teams = true; done.push(t('teamsLoaded')); continue; }
         const r = L.readDump(json);
         if (!r) { done.push(t('badFormat', file.name)); continue; }
         owned[r.type] = r.data;
@@ -979,54 +1122,20 @@
     if (!Object.keys(owned.umas).length) owned.vets.forEach(v => { owned.umas[v.card] = { talent: 5, assumed: true }; });
     saveOwned();
     render();
-    dataDialog();
+    if (teams && files.length === 1) closeDialog(); else dataDialog();
     toast(t('loadedFiles', done.join(' · ')));
-  }
-
-  function summary() {
-    const sum = I18n.UI[I.lang].sum;
-    const lines = ['**Team Trials**'];
-    const scenario = G.scenarioById.get(state.scenario);
-    if (scenario) lines[0] += ` · ${scenario.name}`;
-    TT.forEach(key => {
-      if (!team(key).some(s => s.uma)) return;
-      lines.push(`\n__${L.DIST_NAMES[key]}__`);
-      team(key).forEach(slot => {
-        const u = G.umaById.get(slot.uma);
-        if (!u) return;
-        lines.push(`• **${umaLabel(u)}**${slot.style ? ' — ' + L.STYLE_NAMES[slot.style] : ''}`);
-        const deck = slot.deck.map((id, n) => id && cardShort(G.cardById.get(id)) + (n === 5 ? ` (${t('borrowedTag')})` : '')).filter(Boolean);
-        if (deck.length) lines.push(`  Deck: ${deck.join(' | ')}`);
-        const parts = { buy: [], inherit: [], potential: [], scenario: [], gold: [], none: [], evo: [] };
-        slot.wanted.forEach(id => {
-          const st = G.status(id, slot, talentOf(slot));
-          const name = skillName(id);
-          const white = st.inherit ? D.skills[st.inherit.factorSkill].n : '';
-          if (st.code === 'ok' || st.code === 'chance') parts.buy.push(name);
-          else if (st.code === 'inherit') parts.inherit.push(name);
-          else if (st.code === 'inheritWhite') { parts.inherit.push(white); parts.gold.push(name); }
-          else if (st.code === 'whiteOnly') { parts.buy.push(white); parts.gold.push(name); }
-          else if (st.code === 'locked') parts.potential.push(name);
-          else if (st.code === 'scenario') parts.scenario.push(name);
-          else parts.none.push(name);
-          G.evolutionsOf(u.id, id).forEach(e => parts.evo.push(`${name} → ${D.skills[e.to].n}`));
-        });
-        Object.entries(parts).forEach(([k, list]) => { if (list.length) lines.push(`  ${sum[k]}: ${[...new Set(list)].join(', ')}`); });
-      });
-    });
-    return lines.join('\n');
   }
 
   /* ---------- editor de listas ---------- */
 
-  const listUi = { section: 'generica', q: '' };
+  const listUi = { section: 'generica', q: '', rec: 'generica', top: 0, page: 0 };
   const SECTIONS = () => [
     ['generica', t('listGeneral')],
     ...G.LIST_STYLES.map(k => [`estilo.${k}`, L.STYLE_NAMES[k]]),
     ...G.LIST_DISTANCES.map(k => [`distancia.${k}`, L.DIST_NAMES[k]]),
     ['dirt', 'Dirt'],
   ];
-  const COMBOS = () => G.LIST_STYLES.flatMap(s => G.LIST_DISTANCES.map(d => [`combo.${s}+${d}`, `${L.STYLE_NAMES[s]} + ${L.DIST_NAMES[d]}`]));
+  const COMBOS = () => G.LIST_STYLES.flatMap(s => G.LIST_TRACKS.map(d => [`combo.${s}+${d}`, `${L.STYLE_NAMES[s]} + ${L.DIST_NAMES[d]}`]));
   // la lista de claves de chispa de un grupo; con `make`, se crea si no existe
   function sectionList(g, section, make = false) {
     const [a, b] = [section.slice(0, section.indexOf('.')), section.slice(section.indexOf('.') + 1)];
@@ -1034,6 +1143,16 @@
     if (a === 'combo' && make && !g.combo[b]) g.combo[b] = [];
     return g[a]?.[b] || [];
   }
+  // grupos cuyas habilidades ya entran en este: las generales en todos, el estilo y la pista en sus
+  // mezclas, y Mile en Dirt. No hace falta volver a ofrecerlas
+  function coveredBy(section) {
+    if (section === 'generica') return [];
+    if (section === 'dirt') return ['generica', 'distancia.mile'];
+    if (!section.startsWith('combo.')) return ['generica'];
+    const [style, track] = section.slice(6).split('+');
+    return ['generica', `estilo.${style}`, ...(track === 'dirt' ? ['dirt', 'distancia.mile', `combo.${style}+mile`] : [`distancia.${track}`])];
+  }
+  const coveredKeys = (g, section) => new Set(coveredBy(section).flatMap(s => sectionList(g, s)));
   const uniqueName = (base, skipId) => {
     const names = new Set(allLists().filter(l => l.id !== skipId).map(l => l.name.toLowerCase()));
     let name = (base || t('lists')).trim().slice(0, 40), n = 2;
@@ -1042,27 +1161,63 @@
   };
   const newListId = () => `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+  // chispa blanca -> doradas que salen de ella, para buscar tambien por su nombre
+  let goldMap = null;
+  function goldsOf(key) {
+    if (!goldMap) {
+      goldMap = new Map();
+      Object.keys(D.skills).map(Number).filter(id => D.skills[id].r === 2 && !G.isNegative(D.skills[id])).forEach(id => {
+        const inh = G.inheritance(id);
+        if (inh?.type !== 'white-only') return;
+        if (!goldMap.has(inh.factor)) goldMap.set(inh.factor, []);
+        goldMap.get(inh.factor).push(D.skills[id].n);
+      });
+    }
+    return goldMap.get(Number(key)) || goldMap.get(String(key)) || [];
+  }
+  const goldNote = key => (goldsOf(key).length ? ` <small class="gold-text">${esc(goldsOf(key).join(', '))}</small>` : '');
+
+  // el grupo como carrera imaginaria, para saber que habilidades le son propias
+  function sectionContext(section) {
+    if (section === 'generica') return {};
+    if (section === 'dirt') return G.context('dirt');
+    const dot = section.indexOf('.'), kind = section.slice(0, dot), name = section.slice(dot + 1);
+    const [style, distance] = kind === 'combo' ? name.split('+') : kind === 'estilo' ? [name, null] : [null, name];
+    const ctx = G.context(distance, style);
+    if (distance === 'mile') delete ctx.ground_type;   // las listas de Mile tambien valen para Dirt
+    return ctx;
+  }
+
   function listParts() {
     const list = activeList();
     const key = listUi.section;
     const items = sectionList(list.groups, key);
     const count = k => sectionList(list.groups, k).length;
-    $('#listSection').innerHTML = `<optgroup label="${esc(t('listSection'))}">${SECTIONS().map(([v, label]) => `<option value="${v}" ${v === key ? 'selected' : ''}>${esc(label)} (${count(v)})</option>`).join('')}</optgroup>
-      <optgroup label="${esc(t('listCombo'))}">${COMBOS().map(([v, label]) => `<option value="${v}" ${v === key ? 'selected' : ''}>${esc(label)}${count(v) ? ` (${count(v)})` : ''}</option>`).join('')}</optgroup>`;
+    $('#listTabs').innerHTML = SECTIONS().map(([v, label]) => `<button class="${v === key ? 'on' : ''}" data-action="listTab" data-v="${v}">${esc(label)} <small>${count(v)}</small></button>`).join('')
+      + `<select data-change="listSection" aria-label="${esc(t('listCombo'))}"><option value="">${esc(t('listCombo'))}…</option>${COMBOS().map(([v, label]) => `<option value="${v}" ${v === key ? 'selected' : ''}>${esc(label)}${count(v) ? ` (${count(v)})` : ''}</option>`).join('')}</select>`;
     const byName = (a, b) => D.factors[a].n.localeCompare(D.factors[b].n);
-    $('#listChips').innerHTML = [...items].sort(byName).map(k => `<span class="chip-x">${esc(D.factors[k].n)}${list.fixed ? '' : `<button data-action="listRemove" data-key="${k}" aria-label="${esc(t('removeShort'))}">×</button>`}</span>`).join('')
+    $('#listChips').innerHTML = [...items].sort(byName).map(k => `<span class="chip-x" title="${esc(goldsOf(k).join(', '))}"><button class="chip-name" data-action="listInfo" data-id="${G.factorSkill(k)}">${esc(D.factors[k].n)}</button><button data-action="listRemove" data-key="${k}" aria-label="${esc(t('removeShort'))}">×</button></span>`).join('')
       || `<span class="hint">${esc(t('listEmpty'))}</span>`;
-    const pool = $('#listPool');
-    if (!pool) return;
     const q = L.norm(listUi.q);
     const have = new Set(items);
-    const found = G.heritablePool().filter(x => !have.has(x.key) && (!q || L.norm(x.name).includes(q))).sort((a, b) => a.name.localeCompare(b.name));
-    pool.innerHTML = found.slice(0, 60).map(x => `<button class="pool-row" data-action="listAdd" data-key="${x.key}">${skillImg(D.skills[x.id])}<span>${esc(x.name)}</span><b>+</b></button>`).join('')
-      || `<p class="hint">${esc(t('listNoMatch'))}</p>`;
+    const covered = coveredKeys(list.groups, key);
+    const matching = G.heritablePool().filter(x => !have.has(x.key) && (!q || [x.name, ...goldsOf(x.key)].some(n => L.norm(n).includes(q))));
+    const found = matching.filter(x => !covered.has(x.key)).sort((a, b) => a.name.localeCompare(b.name));
+    // al buscar, avisar de las que faltan porque ya entran por otro grupo
+    const skipped = q && matching.length > found.length ? `<p class="hint">${esc(t('coveredHidden', matching.length - found.length))}</p>` : '';
+    const row = x => `<div class="pool-row"><button class="pool-info" data-action="listInfo" data-id="${x.id}" title="${esc(D.skills[x.id].desc)}">${skillImg(D.skills[x.id])}<span>${esc(x.name)}${goldNote(x.key)}</span></button>
+      <button class="add" data-action="listAdd" data-key="${x.key}" aria-label="${esc(`${t('add')}: ${x.name}`)}">+</button></div>`;
+    const section = (title, list) => (list.length ? `${title ? `<h4>${esc(title)} (${list.length})</h4>` : ''}${list.map(row).join('')}` : '');
+    const ctx = sectionContext(key);
+    const own = ownGroups(found, ctx, x => x.id);
+    const off = found.filter(x => G.fitFor(x.id, ctx).off);
+    const rest = found.filter(x => !G.fitFor(x.id, ctx).off && !G.fitFor(x.id, ctx).score);
+    $('#listPool').innerHTML = (own.map(g => section(g.title, g.items)).join('') + section(own.length || off.length ? t('others') : '', rest) + section(t('offHere'), off)
+      || `<p class="hint">${esc(t('listNoMatch'))}</p>`) + skipped;
   }
 
   function listsDialog() {
-    picker = {};
+    picker = { kind: 'lists' };
     const list = activeList();
     const total = new Set([...list.groups.generica, ...Object.values(list.groups.estilo).flat(), ...Object.values(list.groups.distancia).flat(), ...list.groups.dirt, ...Object.values(list.groups.combo).flat()]).size;
     openDialog(t('listsTitle'), `
@@ -1078,24 +1233,62 @@
         <button data-action="listDelete" ${list.fixed ? 'disabled' : ''}>${esc(t('listDelete'))}</button>
         <button data-action="listExport">${esc(t('listExport'))}</button>
         <label class="button">${esc(t('listImport'))} <input type="file" id="listFile" accept=".json,application/json" multiple hidden></label></p>
-      ${list.fixed ? `<p class="note warn-text">${esc(t('listReadOnly'))}</p>` : ''}
-      <p class="tools"><label>${esc(t('listSection'))} <select id="listSection" data-change="listSection"></select></label></p>
+      ${list.fixed ? `<p class="note warn-text">${esc(t('listProject'))}</p>` : ''}
+      <h4>${esc(t('listSection'))}</h4>
+      <div id="listTabs" class="tools"></div>
       <div class="list-edit">
         <div><h4>${esc(t('listInList'))}</h4><div id="listChips" class="chips-x"></div></div>
-        ${list.fixed ? '' : `<div><h4>${esc(t('listSearch'))}</h4><input type="search" data-input="listq" value="${esc(listUi.q)}" placeholder="${esc(t('search'))}" autocomplete="off"><div id="listPool" class="pool"></div></div>`}
+        <div><h4>${esc(t('listSearch'))}</h4><input type="search" data-input="listq" value="${esc(listUi.q)}" placeholder="${esc(t('search'))}" autocomplete="off"><div id="listPool" class="pool"></div></div>
       </div>
       <p class="note">${esc(t('listNote'))}</p>`, 'wide');
     listParts();
   }
 
-  // cambios sobre la lista en uso (la predeterminada no se toca)
-  function editList(change) {
-    const list = activeList();
-    if (list.fixed) return;
+  // cambios sobre la lista en uso. La del proyecto no se toca: al primer cambio nace una copia tuya
+  function changeList(change) {
+    let list = activeList();
+    const copied = !!list.fixed;
+    if (copied) {
+      list = { id: newListId(), name: uniqueName(t('listMine')), groups: G.cleanGroups(JSON.parse(JSON.stringify(list.groups))) };
+      state.lists.push(list);
+      state.listActive = list.id;
+    }
     change(list);
     list.groups = G.cleanGroups(list.groups);
     render();
-    listParts();
+    return copied;
+  }
+  function editList(change) {
+    const top = $('#listPool').scrollTop;
+    if (changeList(change)) { listsDialog(); toast(t('listAutoCopy', activeList().name)); } else listParts();
+    $('#listPool').scrollTop = top;
+  }
+  function recommendedChange(el, section, on) {
+    const copied = changeList(listWith(section, Number(el.dataset.key), on));
+    skillInfo(Number(el.dataset.id));
+    if (copied) toast(t('listAutoCopy', activeList().name));
+  }
+  const listWith = (section, key, on) => list => {
+    const items = sectionList(list.groups, section, on);
+    const at = items.indexOf(key);
+    if (on && at < 0) items.push(key);
+    if (!on && at >= 0) items.splice(at, 1);
+  };
+
+  // en la ficha de una habilidad: meterla o sacarla de tus recomendadas (las doradas, por su blanca)
+  function recommendedRow(id) {
+    const inh = G.inheritance(G.baseOf(id));
+    if (!inh || inh.type === 'unique' || D.factors[inh.factor]?.t !== 3) return '';
+    const key = Number(inh.factor);
+    const all = [...SECTIONS(), ...COMBOS()];
+    const { groups: mine } = activeList();
+    const inList = all.filter(([v]) => sectionList(mine, v).includes(key));
+    const free = all.filter(([v]) => !sectionList(mine, v).includes(key) && !coveredKeys(mine, v).has(key));
+    return `<div class="rec-row"><b>☆ ${esc(t('listMyRec'))}</b> <small>${esc(activeList().name)}${inh.factorSkill !== id ? ` · ${esc(t('listAsWhite', D.factors[key].n))}` : ''}</small>
+      <p class="tools">${inList.map(([v, label]) => `<span class="chip-x">${esc(label)}<button data-action="recRemove" data-id="${id}" data-key="${key}" data-v="${v}" aria-label="${esc(t('removeShort'))}">×</button></span>`).join('')}
+        ${free.length ? `<select id="recSection" aria-label="${esc(t('listSection'))}">${free.map(([v, label]) => `<option value="${v}" ${v === listUi.rec ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+        <button data-action="recAdd" data-id="${id}" data-key="${key}">${esc(t('add'))}</button>` : ''}
+        ${sectionList(mine, 'generica').includes(key) ? `<small>${esc(t('inGeneral'))}</small>` : ''}</p></div>`;
   }
   const slug = name => name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'lista';
 
@@ -1112,17 +1305,6 @@
         return list;
       } catch { return null; }
     })).then(done => done.filter(Boolean));
-  }
-
-  function shareDialog() {
-    picker = {};
-    openDialog(t('share'), `
-      <p class="tools">
-        <button data-action="download">${esc(t('download'))}</button>
-        <label class="button">${esc(t('upload'))} <input type="file" id="teamFile" accept=".json" hidden></label>
-        <button data-action="copy">${esc(t('copySummary'))}</button>
-      </p>
-      <textarea id="summary" rows="16" readonly>${esc(summary())}</textarea>`);
   }
 
   let toastTimer;
@@ -1212,7 +1394,8 @@
     addFromInfo: el => { const id = Number(el.dataset.id); addSkill(id); render(); skillInfo(id); },
     addTop: () => {
       const { key, slot } = selected();
-      const top = G.recommend(slot, { teamKey: key, groups, talent: talentOf(slot) }).filter(r => skillVisible(r.id) && !r.warnings.length && !r.depends && !D.skills[r.id].n.includes('◎')).slice(0, 8);
+      const recs = buyList(slot, key, talentOf(slot));
+      const top = [...recs.golds, ...recs.whites].filter(r => !r.warnings.length && !r.depends && !D.skills[r.id].n.includes('◎')).slice(0, 8);
       top.forEach(r => addSkill(r.id));   // las excluyentes se descartan solas
       render();
     },
@@ -1240,17 +1423,20 @@
     },
     useParents: el => { selected().slot.parents = el.dataset.ids.split(',').map(Number); closeDialog(); render(); },
     dropParents: () => { selected().slot.parents = []; render(); },
-    overview: overviewDialog,
+    image: imageDialog,
+    imageCopy: copyImage,
     lists: listsDialog,
-    listAdd: el => editList(l => { const k = Number(el.dataset.key); const arr = sectionList(l.groups, listUi.section, true); if (!arr.includes(k)) arr.push(k); }),
-    listRemove: el => editList(l => {
-      const k = Number(el.dataset.key);
-      const arr = sectionList(l.groups, listUi.section);
-      const at = arr.indexOf(k);
-      if (at >= 0) arr.splice(at, 1);
-    }),
+    listAdd: el => editList(listWith(listUi.section, Number(el.dataset.key), true)),
+    listRemove: el => editList(listWith(listUi.section, Number(el.dataset.key), false)),
+    listTab: el => { listUi.section = el.dataset.v; listParts(); $('#listPool').scrollTop = 0; },
+    listInfo: el => {
+      Object.assign(listUi, { rec: listUi.section, top: $('#listPool').scrollTop, page: dialog.scrollTop });
+      skillInfo(Number(el.dataset.id));
+    },
+    recAdd: el => { listUi.rec = $('#recSection').value; recommendedChange(el, listUi.rec, true); },
+    recRemove: el => recommendedChange(el, el.dataset.v, false),
     listNew: () => {
-      const list = { id: newListId(), name: uniqueName($('#listName').value), groups: G.emptyGroups() };
+      const list = { id: newListId(), name: uniqueName($('#listName').value.trim() || t('listMine')), groups: G.emptyGroups() };
       state.lists.push(list); state.listActive = list.id; render(); listsDialog();
     },
     listDup: () => {
@@ -1280,7 +1466,6 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
-    goSlot: el => { state.sel = { key: el.dataset.key, i: Number(el.dataset.i) }; closeDialog(); render(); $('#editor').scrollIntoView({ behavior: 'smooth' }); },
     own: el => {
       const { kind } = el.dataset;
       const id = Number(el.dataset.id);
@@ -1292,22 +1477,16 @@
       $('#results').scrollTop = top;
     },
     data: dataDialog,
-    share: shareDialog,
     clearOwned: () => {
       if (!confirm(t('confirmData'))) return;
       Object.assign(owned, { umas: {}, cards: {}, vets: [] }); saveOwned(); render(); dataDialog();
     },
     download: () => {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'uma-team-builder', teams: state.teams, decks: state.decks }, null, 1)], { type: 'application/json' }));
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(backup(), null, 1)], { type: 'application/json' }));
       a.download = 'equipos-uma.json';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    },
-    copy: async () => {
-      const area = $('#summary');
-      try { await navigator.clipboard.writeText(area.value); } catch { area.select(); document.execCommand('copy'); }
-      toast(t('summaryCopied'));
     },
   };
 
@@ -1327,6 +1506,10 @@
       state.mine[picker.kind === 'uma' ? 'umas' : picker.n === 5 ? 'borrowed' : 'cards'] = picker.mine;
       save();
     }
+    if (name === 'upcoming') {
+      state.upcoming[picker.kind === 'uma' ? 'umas' : 'cards'] = picker.upcoming;
+      save();
+    }
     renderResults();
   });
 
@@ -1342,8 +1525,7 @@
 
   document.addEventListener('change', async e => {
     const el = e.target;
-    if (el.id === 'viewSelect') { state.view = el.value; render(); }
-    else if (el.id === 'scenarioSelect') { state.scenario = el.value ? Number(el.value) : null; render(); }
+    if (el.id === 'scenarioSelect') { state.scenario = el.value ? Number(el.value) : null; render(); }
     else if (el.dataset.rename !== undefined) {
       const d = state.decks[Number(el.dataset.rename)];
       if (el.value.trim()) d.name = el.value.trim().slice(0, 40); else el.value = d.name;
@@ -1352,7 +1534,7 @@
     else if (el.dataset.change === 'talent') { selected().slot.talent = Number(el.value); render(); }
     else if (el.dataset.change === 'vet') { selected().slot.vet = Number(el.value) || null; render(); }
     else if (el.dataset.change === 'listActive') { state.listActive = el.value; render(); listsDialog(); }
-    else if (el.dataset.change === 'listSection') { listUi.section = el.value; listUi.q = ''; listsDialog(); }
+    else if (el.dataset.change === 'listSection') { if (el.value) { listUi.section = el.value; listParts(); } }
     else if (el.id === 'listFile') {
       const added = await addLists([...el.files]);
       if (added.length) { state.listActive = added[added.length - 1].id; render(); listsDialog(); toast(t('listImported', added.length)); } else toast(t('listBad'));
@@ -1367,9 +1549,7 @@
       try {
         const json = JSON.parse(await el.files[0].text());
         if (json.app !== 'uma-team-builder') throw new Error('formato');
-        state.teams = cleanTeams(json.teams);
-        const incoming = cleanDecks(json.decks);
-        state.decks = [...state.decks.filter(d => !incoming.some(x => x.name === d.name)), ...incoming];
+        restore(json);
         closeDialog(); render(); toast(t('teamsLoaded'));
       } catch { toast(t('notTeams')); }
     }

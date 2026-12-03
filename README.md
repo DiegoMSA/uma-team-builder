@@ -20,8 +20,8 @@ It runs entirely in your browser. There is nothing to install and no account. Th
 4. Optional: load your own account data (see below) to get recommendations based on the umas, cards and
    trained umas you actually own.
 
-Your teams are saved in your browser. To move them to another browser or device, use
-**Save / share → download teams** and load that file on the other side.
+Your teams are saved in your browser. To move them to another browser or device, press **My data →
+Download backup** (teams, saved decks and your skill lists) and use **Load backup** on the other side.
 
 ## Use your own data (optional)
 
@@ -45,18 +45,26 @@ use umadump, you can mark what you own with ☆ in the search windows.
 - **Skills**: click a skill for its activation conditions, effects and where it comes from. Golds are only
   available if the uma, its potential, the deck or the scenario gives them; otherwise only the white
   version can be inherited. Evolved skills can be targeted directly.
-- **Scenario and content filter**: see what is available today, or include what comes with the next
-  scenario (future dates are estimates).
+- **Released content only**: recommendations use what is already out on Global. To plan ahead, tick
+  *Show cards / umas not released yet* in the search window (their dates are estimates).
+- **What to buy**: every gold you can get is listed first, then the whites. Evolved skills sit in a compact
+  list and leave it once you add them.
 - **Recommend parents**: proposes pairs from your trained umas by low aptitudes, the sparks you are
   missing, discounts on skills you already have, affinity and the blue stat you pick. It shows the uma on
   top with its 10 aptitudes: the ones raised by pink sparks change, and the ones already at A appear in
   gold because they could reach S through events. You can also require a green spark such as
   *564 Escapades* in a parent or grandparent.
 - **Cards you could use**: suggestions while the deck still has a free slot.
-- **Summary**: every slot in one window, with what is still missing.
-- **Recommendation lists**: the *Lists* button chooses which skills get recommended. A default list is
-  included; create, edit, rename, duplicate or delete your own, and **export / import** them as small
-  `.json` files to share (they contain no teams or personal data).
+- **Team image**: the *Image* button draws your 15 umas (portrait, running style and six cards each) in one
+  picture and copies it to the clipboard, ready to paste into a chat. No file is saved.
+- **Your recommended skills**: the *Recommended* button in the header chooses which skills get
+  recommended. The project list is the starting point: editing it creates your own copy. Click a skill to
+  read its conditions and press **+** to add it; skills exclusive to the group's distance, surface or
+  running style come first, and only skills already out on Global are offered. Groups mix **style + track**
+  (Sprint to Long, plus Dirt) for skills that depend on position; a group does not offer again what
+  General, its style or its track already covers. You can also add or remove
+  skills from the details of any skill; create, rename, duplicate or delete lists, and
+  **export / import** them as small `.json` files to share (they contain no teams or personal data).
 
 ## Status labels
 

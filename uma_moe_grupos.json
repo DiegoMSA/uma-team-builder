@@ -1,5 +1,5 @@
 {
-"nota": "Grupos de skills (factor ids type 3) para /buscarpadre. generica=curada a mano; el resto se regenera con scripts/regenerar_grupos.py.",
+"nota": "Habilidades recomendadas del proyecto (ids de chispa blanca). generica vale para todos; estilo y distancia/dirt, para el suyo; combo (estilo+pista) reúne las que dependen de la posición. Dirt suma Mile. Se puede editar a mano.",
 "generica": [
 210200,
 200460,
@@ -11,8 +11,6 @@
 210120,
 210080,
 210110,
-201650,
-201590,
 201610,
 200430,
 200330,
@@ -32,13 +30,29 @@
 200840,
 200930,
 200870,
-202470,
 201620,
 200380,
 200350,
 200340,
 200490,
-200370
+200370,
+210170,
+210160,
+210140,
+210150,
+210180,
+202160,
+202240,
+210040,
+210030,
+210010,
+210020,
+210050,
+210240,
+210230,
+210220,
+210250,
+210210
 ],
 "estilo": {
 "front": [
@@ -51,10 +65,10 @@
 201270,
 201280,
 201290,
-201300,
 201520,
 202390,
-202460
+202460,
+201600
 ],
 "pace": [
 200560,
@@ -70,7 +84,9 @@
 201530,
 201900,
 202370,
-202410
+202410,
+202470,
+201590
 ],
 "late": [
 200590,
@@ -87,7 +103,9 @@
 201690,
 202120,
 202150,
-202450
+202450,
+202470,
+201590
 ],
 "end": [
 200620,
@@ -103,53 +121,31 @@
 201550,
 202020,
 202380,
-202490
+202490,
+201590
 ]
 },
 "distancia": {
 "sprint": [
 200650,
-200660,
-200670,
 200960,
 200970,
-200980,
-200990,
-201000,
-201010,
-201020,
-202040
+201000
 ],
 "mile": [
-200680,
-200690,
-200700,
 201030,
 201040,
-201050,
 201060,
-201070,
-201080,
-201090,
-202110,
-202500
+202530
 ],
 "medium": [
-200710,
-200720,
 200730,
 201100,
 201110,
 201120,
 201130,
 201140,
-201150,
-201160,
-201700,
-202080,
-202090,
-202100,
-202130
+202530
 ],
 "long": [
 200740,
@@ -157,41 +153,134 @@
 200760,
 201170,
 201180,
-201190,
 201200,
 201210,
-201220,
-201230,
-202010,
-202070
+201230
 ]
 },
 "dirt": [
 201670,
 201680,
-202000,
-202260,
-202270,
-202280,
-202290,
 202300,
-202310,
-202320,
 202330,
 202340,
-202350,
 202360
 ],
 "combo": {
+"front+sprint": [
+200980,
+201010,
+202040
+],
+"front+mile": [
+200680,
+201050,
+201080,
+202500
+],
+"front+medium": [
+200710,
+200720,
+202130
+],
+"front+long": [
+201190,
+202010
+],
+"front+dirt": [
+202260,
+202280,
+202310,
+202350
+],
+"pace+sprint": [
+200990,
+201010,
+202040
+],
+"pace+mile": [
+200680,
+201050,
+201070,
+201080,
+202500
+],
+"pace+medium": [
+200710,
+200720,
+201160,
+201700,
+202090,
+202130,
+202430
+],
 "pace+long": [
+202010,
 202190,
 202480
 ],
+"pace+dirt": [
+202260,
+202280,
+202310
+],
+"late+sprint": [
+200660,
+200670,
+201020
+],
+"late+mile": [
+200690,
+200700,
+201070,
+201090,
+202110
+],
+"late+medium": [
+201150,
+201160,
+201700,
+202080,
+202090,
+202100
+],
 "late+long": [
+201220,
+202070,
 202420
 ],
-"pace+medium": [
-202430
+"late+dirt": [
+202000,
+202270,
+202290,
+202320
+],
+"end+sprint": [
+200660,
+200670,
+201020
+],
+"end+mile": [
+200690,
+200700,
+201070,
+201090,
+202110
+],
+"end+medium": [
+201150,
+201160,
+202080,
+202100
+],
+"end+long": [
+201220
+],
+"end+dirt": [
+202000,
+202270,
+202290,
+202320
 ]
 },
 "nombres": {
@@ -277,7 +366,6 @@
 "201270": "Leader's Pride",
 "201280": "Moxie",
 "201290": "Second Wind",
-"201300": "Restart",
 "201310": "Pace Chaser Straightaways ○",
 "201320": "Pace Chaser Corners ○",
 "201330": "Shrewd Step",
@@ -304,9 +392,9 @@
 "201540": "Late Surger Savvy ○",
 "201550": "End Closer Savvy ○",
 "201590": "Uma Stan",
+"201600": "Groundwork",
 "201610": "Tail Held High",
 "201620": "Shake It Out",
-"201650": "Slipstream",
 "201660": "Playtime's Over!",
 "201670": "Top Pick",
 "201680": "Forward, March!",
@@ -325,7 +413,9 @@
 "202120": "Fearless",
 "202130": "With All My Soul",
 "202150": "Full Throttle",
+"202160": "Restraint",
 "202190": "All Set",
+"202240": "Sharp Turns ○",
 "202260": "Sunny Sign",
 "202270": "Comeback",
 "202280": "Full Tilt",
@@ -349,13 +439,29 @@
 "202480": "My True Strength",
 "202490": "Sharp Steps",
 "202500": "No Looking Back",
+"202530": "Graceful Gait",
+"210010": "Ignited Spirit SPD",
+"210020": "Ignited Spirit STA",
+"210030": "Ignited Spirit PWR",
+"210040": "Ignited Spirit GUTS",
+"210050": "Ignited Spirit WIT",
 "210080": "Racing Spirit: Speed",
 "210090": "Racing Spirit: Stamina",
 "210100": "Racing Spirit: Power",
 "210110": "Racing Spirit: Guts",
 "210120": "Racing Spirit: Wit",
 "210130": "Racing Spirit: Mood",
+"210140": "Racing Spirit: Speed +",
+"210150": "Racing Spirit: Stamina +",
+"210160": "Racing Spirit: Power +",
+"210170": "Racing Spirit: Guts +",
+"210180": "Racing Spirit: Wit +",
 "210190": "Racing Spirit: Mood +",
-"210200": "Eyes on the Goal"
+"210200": "Eyes on the Goal",
+"210210": "Ignited Spirit: Speed +",
+"210220": "Ignited Spirit: Stamina +",
+"210230": "Ignited Spirit: Power +",
+"210240": "Ignited Spirit: Guts +",
+"210250": "Ignited Spirit: Wit +"
 }
 }
