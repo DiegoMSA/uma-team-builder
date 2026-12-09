@@ -129,8 +129,8 @@
   const umaSrc = u => `${IMG}/characters/thumb/chara_stand_${u.cid}_${u.id}.png`;
   const cardSrc = c => `${IMG}/supports/support_card_s_${c.id}.png`;
   const typeSrc = type => `${IMG}/icons/utx_ico_obtain_0${TYPES.indexOf(type)}.png`;
-  const umaImg = (u, cls = '') => `<img class="uma-img ${cls}" loading="lazy" alt="" src="${umaSrc(u)}">`;
-  const cardImg = (c, cls = '') => `<img class="card-img ${cls}" loading="lazy" alt="" src="${cardSrc(c)}">`;
+  const umaImg = (u, cls = '') => `<img class="uma-img ${cls}" draggable="false" loading="lazy" alt="" src="${umaSrc(u)}">`;
+  const cardImg = (c, cls = '') => `<img class="card-img ${cls}" draggable="false" loading="lazy" alt="" src="${cardSrc(c)}">`;
   const skillImg = s => (s.icon ? `<img class="sk-img" loading="lazy" alt="" src="${IMG}/skill_icons/utx_ico_skill_${Number(s.icon)}.png">` : '<span class="sk-img"></span>');
   const typeImg = type => `<img class="type-img" alt="${esc(TYPE_NAMES[type])}" src="${typeSrc(type)}">`;
   const umaLabel = u => u.name + (u.var ? ` (${u.var})` : '');
@@ -225,7 +225,7 @@
     const sel = state.sel.key === key && state.sel.i === i;
     const u = G.umaById.get(slot.uma);
     const attrs = `data-action="select" data-key="${esc(key)}" data-i="${i}"`;
-    if (!u) return `<button class="tile empty${sel ? ' sel' : ''}" ${attrs}><span class="portrait"></span><span class="tile-info"><b>+ ${esc(t('umaN', i + 1))}</b></span></button>`;
+    if (!u) return `<div class="tile empty${sel ? ' sel' : ''}" role="button" tabindex="0" ${attrs}><span class="portrait"></span><span class="tile-info"><b>+ ${esc(t('umaN', i + 1))}</b></span></div>`;
     const talent = talentOf(slot);
     const codes = slot.wanted.map(id => G.status(id, slot, talent).code);
     const inherit = codes.filter(c => c === 'inherit' || c === 'inheritWhite').length;
@@ -233,7 +233,8 @@
     const bad = codes.filter(c => ['none', 'locked', 'scenario', 'whiteOnly'].includes(c)).length - stuckIds.filter(id => ['none', 'scenario', 'whiteOnly'].includes(G.status(id, slot, talent).code)).length;
     const missing = has('cards') ? slot.deck.filter((id, n) => id && n !== 5 && !owned.cards[id]).length : 0;
     const deck = slot.deck.map(id => (id ? cardImg(G.cardById.get(id)) : '<span class="card-img none"></span>')).join('');
-    return `<button class="tile${sel ? ' sel' : ''}" draggable="true" ${attrs}>
+    const off = noActivate(slot, key);
+    return `<div class="tile${sel ? ' sel' : ''}" role="button" tabindex="0" draggable="true" ${attrs}>
       <span class="portrait">${umaImg(u)}${slot.style ? `<span class="strat s-${slot.style}">${STYLE_SHORT[slot.style]}</span>` : ''}</span>
       <span class="tile-info">
         <b title="${esc(umaLabel(u))}">${esc(umaLabel(u))}</b>
@@ -241,13 +242,18 @@
         <span class="mini-deck">${deck}</span>
         <span class="counts">
           ${stuckIds.length ? `<span class="tag alert">⚠ ${stuckIds.length}</span>` : ''}
+          ${off.length ? `<span class="tag warn" title="${esc(off.map(skillText).join(', '))}">⚠ ${esc(t('nNoActivate', off.length))}</span>` : ''}
           ${inherit ? `<span class="tag inherit">${esc(t('nInherit', inherit))}</span>` : ''}
           ${bad > 0 ? `<span class="tag bad">${esc(t('nBad', bad))}</span>` : ''}
           ${missing ? `<span class="tag bad">${esc(t('nNotOwned', missing))}</span>` : ''}
         </span>
       </span>
-    </button>`;
+    </div>`;
   }
+
+  // habilidades pedidas que no activan (o no rinden) en la pista y el estilo de este puesto
+  const noActivate = (slot, key) => slot.wanted.filter(id => G.warnings(id, ctxOf(slot, key)).length);
+  const skillText = id => D.skills[id].n;
 
   function renderBoard() {
     $('#board').innerHTML = TT.map(key => `<div class="tt-col"><h2>${esc(L.DIST_NAMES[key])}</h2>
@@ -335,11 +341,11 @@
     const deck = slot.deck.map((id, n) => {
       const c = G.cardById.get(id);
       const label = n === 5 ? t('borrowed') : t('card', n + 1);
-      if (!c) return `<button class="deck-slot" data-action="pickCard" data-n="${n}"><span>+</span><small>${esc(label)}</small></button>`;
+      if (!c) return `<button class="deck-slot" data-slot="${n}" data-action="pickCard" data-n="${n}"><span>+</span><small>${esc(label)}</small></button>`;
       const notOwned = n !== 5 && has('cards') && !owned.cards[c.id];
       const lb = owned.cards[c.id] && n !== 5 ? ` · LB${owned.cards[c.id].lb}` : '';
-      return `<div class="deck-slot filled">
-        <button data-action="pickCard" data-n="${n}" title="${esc(cardLabel(c))}">${cardImg(c, 'big')}</button>
+      return `<div class="deck-slot filled" data-slot="${n}" draggable="true">
+        <div class="card-hit" role="button" tabindex="0" data-action="pickCard" data-n="${n}" title="${esc(cardLabel(c))}">${cardImg(c, 'big')}</div>
         <small>${esc(RARITY[c.rar])} ${esc(TYPE_NAMES[c.type])}${lb}</small>
         <small class="name">${esc(c.name)}</small>
         ${notOwned ? `<small class="bad-text">${esc(t('notOwned'))}</small>` : ''}
@@ -1573,31 +1579,72 @@
     }
   });
 
-  let dragged = null;
+  // arrastrar: umas del tablero (mover o intercambiar) y cartas del deck (intercambiar)
+  let dragged = null;       // { key, i } de una uma
+  let draggedCard = null;   // posicion de una carta del deck
   const slotAt = e => e.target.closest?.('.tile');
+  const cardAt = e => e.target.closest?.('.deck-slot[data-slot]');
+  const clearOver = () => document.querySelectorAll('.over, .dragging').forEach(el => el.classList.remove('over', 'dragging'));
   document.addEventListener('dragstart', e => {
+    const card = cardAt(e);
     const el = slotAt(e);
-    if (!el) return;
-    dragged = { key: el.dataset.key, i: Number(el.dataset.i) };
+    if (card && card.draggable) { draggedCard = Number(card.dataset.slot); card.classList.add('dragging'); }
+    else if (el && el.draggable) { dragged = { key: el.dataset.key, i: Number(el.dataset.i) }; el.classList.add('dragging'); }
+    else return;
+    e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', 'slot');
   });
-  document.addEventListener('dragend', () => { dragged = null; });
-  document.addEventListener('dragover', e => { if ((dragged && slotAt(e)) || e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  document.addEventListener('dragend', () => { dragged = null; draggedCard = null; clearOver(); });
+  document.addEventListener('dragover', e => {
+    const target = dragged ? slotAt(e) : draggedCard !== null ? cardAt(e) : null;
+    if (target || e.dataTransfer?.types.includes('Files')) e.preventDefault();
+    document.querySelectorAll('.over').forEach(el => { if (el !== target) el.classList.remove('over'); });
+    if (target) target.classList.add('over');
+  });
+
+  // al mover una uma de pista: que se vea lo que ya no activa
+  function moveNotice(slot, key) {
+    const u = G.umaById.get(slot.uma);
+    const off = u ? noActivate(slot, key) : [];
+    return off.length ? t('moveWarn', umaLabel(u), L.DIST_NAMES[key], off.length, off.map(skillText).join(', ')) : '';
+  }
+
   document.addEventListener('drop', e => {
     const target = slotAt(e);
+    const hole = cardAt(e);
+    if (draggedCard !== null && hole) {
+      e.preventDefault();
+      const from = draggedCard, to = Number(hole.dataset.slot);
+      draggedCard = null; clearOver();
+      if (from !== to) {
+        const deck = selected().slot.deck;
+        [deck[from], deck[to]] = [deck[to], deck[from]];
+        render();
+      }
+      return;
+    }
     if (dragged && target) {
       e.preventDefault();
       const to = { key: target.dataset.key, i: Number(target.dataset.i) };
-      const a = team(dragged.key), b = team(to.key);
-      [a[dragged.i], b[to.i]] = [b[to.i], a[dragged.i]];
+      const from = dragged;
+      dragged = null; clearOver();
+      if (from.key === to.key && from.i === to.i) return;
+      const a = team(from.key), b = team(to.key);
+      [a[from.i], b[to.i]] = [b[to.i], a[from.i]];
       state.sel = to;
-      dragged = null;
       render();
+      // solo avisa de las que cambiaron de pista
+      const notes = from.key === to.key ? [] : [moveNotice(b[to.i], to.key), moveNotice(a[from.i], from.key)].filter(Boolean);
+      if (notes.length) toast(notes.join(' · '));
       return;
     }
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
     loadFiles([...e.dataTransfer.files]);
+  });
+  // los elementos con role="button" se activan con Enter o espacio
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"][data-action]')) { e.preventDefault(); e.target.click(); }
   });
   document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
 

@@ -33,7 +33,11 @@ main { display: block; padding: 16px; }
 .tt-col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tt-col h2 { margin: 0 -8px 8px; padding: 6px; text-align: center; color: #fff; font-size: 16px; background: linear-gradient(#5cae33, #3d8b1c); border-radius: 11px 11px 0 0; }
 .arrow { text-align: center; color: var(--muted); font-size: 9px; line-height: 9px; }
-.tile { display: flex; gap: 10px; align-items: center; text-align: left; width: 100%; padding: 6px 8px; background: var(--panel2); }
+.tile { display: flex; gap: 10px; align-items: center; text-align: left; width: 100%; padding: 6px 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.tile:hover { border-color: var(--accent); }
+.tile[draggable="true"], .deck-slot[draggable="true"] { cursor: grab; }
+.dragging { opacity: .45; }
+.tile.over, .deck-slot.over { border-color: var(--gold) !important; box-shadow: 0 0 0 2px var(--gold) !important; }
 .tile.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .tile.empty { min-height: 78px; color: var(--muted); border-style: dashed; }
 .portrait { position: relative; width: 60px; height: 60px; flex: none; border-radius: 50%; border: 3px solid #d9a93a; background: #ffffff22; }
@@ -46,6 +50,7 @@ main { display: block; padding: 16px; }
 .mini-deck { display: flex; gap: 2px; flex-wrap: wrap; align-items: center; }
 .counts { display: flex; gap: 4px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .tag { border-radius: 4px; padding: 0 5px; font-size: 11px; border: 1px solid currentColor; }
+.tag.warn { color: var(--warn); }
 .tag.inherit { color: var(--inherit); } .tag.bad { color: var(--bad); } .tag.ok { color: var(--ok); }
 @media (max-width: 1100px) { #board { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); } }
 
@@ -72,7 +77,7 @@ img.broken { visibility: hidden; }
 .deck { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .deck-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 128px; padding: 6px 2px; position: relative; }
 .deck-slot.filled { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; justify-content: flex-start; padding-top: 24px; }
-.deck-slot.filled > button:not(.x) { border: 0; padding: 0; background: none; }
+.deck-slot.filled .card-hit { cursor: inherit; line-height: 0; }
 .deck-slot span { font-size: 22px; color: var(--muted); }
 .deck-slot .name { color: var(--text); overflow-wrap: anywhere; }
 .deck-slot .x { position: absolute; top: 2px; right: 2px; }

@@ -99,6 +99,13 @@ La copia de seguridad («Mis datos») lleva equipos, decks y listas, y se carga 
   y no se guarda como archivo**. Las imágenes para el `canvas` se cargan con CORS y `?canvas` en la URL
   (para no reutilizar la copia sin CORS de la página).
 
+- Arrastrar y soltar: las fichas del tablero (`.tile`, `div role="button"`, no `<button>`: Firefox no
+  arrastra botones) se mueven o intercambian, también hacia un hueco vacío; las cartas del deck
+  (`.deck-slot[data-slot]`) se intercambian entre sí, incluida la prestada. Las imágenes llevan
+  `draggable="false"`. Al mover una uma a otra pista, las habilidades pedidas que no activan ahí
+  (`noActivate`, con `G.warnings`) se marcan en la ficha y salen en un aviso. Nada se borra y el formato de
+  `utb.state` no cambió. Los navegadores táctiles no soportan este arrastre.
+
 ## Hecho hasta ahora
 
 Tablero de 15 umas, deck con copiar/pegar y decks guardados, habilidades con condiciones, evoluciones
