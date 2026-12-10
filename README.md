@@ -51,6 +51,9 @@ use umadump, you can mark what you own with ☆ in the search windows.
   they should be worth, and only calls one better when it loses nowhere. It is a quick calculation, **not** a
   race simulation. A local copy can also simulate how often each skill activates (see `simulador/`); the
   public page does not include that engine or its game data.
+- **Your team from Team Trials**: load any Team Trials race file that umadump writes
+  (`race_replays/team_stadium/TT-….json`) and your 15 umas appear with their stats, skills and aptitudes. Only your
+  team is kept; no trainer names or account ids are saved.
 - **Skill warnings**: each slot of your team is marked with ✕ for skills that can never activate on that track or
   style, and ⚠ for the ones that activate rarely; hover to see which. Percentages (and the ⚠ threshold you choose) need the
   local simulation, and are estimates.

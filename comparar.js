@@ -74,7 +74,7 @@
       if (!x || !G.umaById.has(x.uma) || !/^[SA-G]{10}$/.test(x.apt)) return null;
       const num = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
       return {
-        uma: x.uma, vet: Number.isInteger(x.vet) ? x.vet : null, source: ['vet', 'plan'].includes(x.source) ? x.source : 'manual',
+        uma: x.uma, vet: Number.isInteger(x.vet) ? x.vet : null, source: ['vet', 'plan', 'trials'].includes(x.source) ? x.source : 'manual',
         edited: x.edited === true, style: x.style in L.STYLES ? x.style : 'pace', rarity: num(x.rarity, 5) || 3,
         stats: [0, 1, 2, 3, 4].map(i => num(x.stats?.[i], 3000)), apt: x.apt,
         skills: (Array.isArray(x.skills) ? x.skills : []).filter(s => Array.isArray(s) && D.skills[s[0]]).slice(0, 80).map(([id, level]) => [Number(id), num(level, 10) || 1]),
@@ -136,7 +136,7 @@
     function entryOf(b) {
       const vet = b.source === 'vet' && !b.edited && owned.vets.find(v => v.id === b.vet);
       return vet ? { vet: vet.id, card: vet.card, style: b.style }
-        : { card: b.uma, style: b.style, own: { ...copyOf(b), source: 'manual', vet: null, edited: false } };
+        : { card: b.uma, style: b.style, own: { ...copyOf(b), source: b.source === 'trials' && !b.edited ? 'trials' : 'manual', vet: null, edited: false } };
     }
     const bySkill = list => [...list].sort((a, b) => a[0] - b[0]);
     const sameBuild = (x, y) => !!x && !!y && JSON.stringify([x.uma, x.style, x.rarity, x.stats, x.apt, bySkill(x.skills)]) === JSON.stringify([y.uma, y.style, y.rarity, y.stats, y.apt, bySkill(y.skills)]);
@@ -173,6 +173,7 @@
 
     const sourceText = b => {
       if (b.source === 'vet') return b.edited ? t('cmpSrcEdited', b.vet) : t('cmpSrcVet', b.vet);
+      if (b.source === 'trials') return t(b.edited ? 'cmpSrcManual' : 'cmpSrcTrials');
       return t(b.source === 'plan' ? 'cmpSrcPlan' : 'cmpSrcManual');
     };
     const option = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
@@ -200,6 +201,45 @@
       return `<button class="primary" data-action="cmpPut" data-side="${side}">${esc(t('cmpPut', where))}</button>`;
     }
 
+    // las de una repeticion se pueden volver a cargar; las escritas a mano, no
+    const handMade = e => !!e?.own && e.own.source !== 'trials';
+
+    /* ---------- equipo desde una repeticion de Team Trials ---------- */
+
+    const mineVet = u => owned.vets.find(v => v.id === u.vet && v.card === u.card);
+    // cual de los equipos es el tuyo: el que tiene mas entrenadas tuyas; si no se sabe, se pregunta
+    function importTrials(teams) {
+      if (!teams.length) { env.toast(t('trialsEmpty')); return; }
+      const hits = teams.map(x => x.umas.filter(mineVet).length);
+      const best = Math.max(...hits);
+      if (teams.length === 1) useTrials(teams[0]);
+      else if (best > 0 && hits.filter(n => n === best).length === 1) useTrials(teams[hits.indexOf(best)]);
+      else { ui = { mode: 'trials', teams }; openUi(); }
+    }
+    function useTrials({ umas }) {
+      const m = model();
+      if (TT.some(k => m.team[k].some(handMade)) && !root.confirm(t('trialsReplace'))) return;
+      const next = emptyTeam();
+      TT.forEach(key => umas.filter(u => u.key === key && G.umaById.has(u.card)).sort((a, b) => a.order - b.order).slice(0, 3).forEach((u, i) => {
+        const style = Object.keys(L.STYLES)[u.style - 1] || 'pace';
+        const vet = mineVet(u);
+        // una entrenada tuya sin cambios queda enlazada; si no, se copia lo que corrio
+        next[key][i] = vet && vet.stats.join() === u.stats.join() ? { vet: vet.id, card: u.card, style } : {
+          card: u.card, style, own: cleanBuild({ uma: u.card, source: 'trials', style, rarity: u.rarity, stats: u.stats, apt: u.apt || G.umaById.get(u.card).apt, skills: u.skills }),
+        };
+      }));
+      m.team = cleanTeam(next);
+      env.closeDialog();
+      env.showCompare();
+      env.toast(t('trialsLoaded', TT.reduce((n, k) => n + m.team[k].filter(Boolean).length, 0)));
+    }
+    function openTrialsUi() {
+      const team_ = ({ name, umas }, n) => `<button class="cmp-trial" data-action="cmpTrials" data-n="${n}">
+          <b>${esc(name || t('trialsNoName', n + 1))}</b>
+          <span>${TT.map(k => `<span>${esc(trackName(k))} ${umas.filter(u => u.key === k && G.umaById.has(u.card)).sort((a, b) => a.order - b.order).map(u => umaImg(G.umaById.get(u.card))).join('')}</span>`).join('')}</span></button>`;
+      env.openDialog(t('trialsWhich'), `<p class="note">${esc(t('trialsWhichHint'))}</p>${ui.teams.map(team_).join('')}`);
+    }
+
     // soltar A o B sobre un puesto de «mi equipo» lo guarda ahi, reemplazando a quien estuviera
     function replace(side, to) {
       const m = model();
@@ -211,7 +251,7 @@
       const old = m.team[to.key][to.i];
       const before = old && G.umaById.get(old.card);
       // una hecha a mano no se puede recuperar de tus datos: se pregunta antes de perderla
-      if (old?.own && before.cid !== uma.cid && !root.confirm(t('teamReplace', umaLabel(before), slotName(to)))) return;
+      if (handMade(old) && before.cid !== uma.cid && !root.confirm(t('teamReplace', umaLabel(before), slotName(to)))) return;
       m.team[to.key][to.i] = entryOf(b);
       redraw();
       env.toast(t('cmpPlaced', slotName(to)));
@@ -561,7 +601,7 @@
         const score = r ? `<span title="${esc(t('teamDetail', points(r.skills), points(r.place), decimal(r.average), decimal(r.count)))}"><span class="tag${tagClass(r.n)}">#${r.n}</span> ${esc(t('teamPts', points(r.points)))}</span>` : '';
         const ace = aces.has(s.id) ? `<span class="cmp-ace" title="${esc(t('aceHint'))}">★ Ace</span>` : '';
         const rank = score || flags.get(s.id) ? `<span class="counts">${score}${ace}${flags.get(s.id) || ''}</span>` : '';
-        const about = !s.build ? esc(t('teamNoVet')) : !s.job && !s.vet ? esc(t('teamNoStats')) : ratingHtml(s.build, s.vet ? '' : t('teamManual'));
+        const about = !s.build ? esc(t('teamNoVet')) : !s.job && !s.vet ? esc(t('teamNoStats')) : ratingHtml(s.build, s.vet ? '' : t(handMade(s.entry) ? 'teamManual' : 'teamFromTrials'));
         return `<div ${r && low(r.n) ? open.replace('cmp-tile', 'cmp-tile cmp-low') : open} ${s.build ? 'draggable="true"' : ''}>
           <span class="portrait">${umaImg(s.uma)}<span class="strat s-${s.entry.style}">${STYLE_SHORT[s.entry.style]}</span></span>
           <span class="tile-info"><b title="${esc(umaLabel(s.uma))}">${esc(umaLabel(s.uma))}</b>
@@ -572,6 +612,7 @@
 
       const label = squad.progress != null ? t('simRunning', Math.round(squad.progress * 100)) : t(!pending && ranked.length ? 'teamDone' : 'teamAnalyze');
       const tools = [
+        `<label class="button" title="${esc(t('trialsLoadHint'))}">${esc(t('trialsLoad'))} <input type="file" id="trialsFile" accept=".json,application/json" hidden></label>`,
         local && `<label>${esc(t('simRaces'))} ${pick('teamRaces', RACES.map(n => [n, String(n)]))}</label>`,
         local && rivalsPick(),
         local && `<button class="primary" data-action="cmpTeam" ${busy() || !pending ? 'disabled' : ''}>${esc(label)}</button>`,
@@ -681,6 +722,7 @@
 
     function openUi() {
       env.setPicker({ kind: 'compare' });
+      if (ui.mode === 'trials') { openTrialsUi(); return; }
       if (ui.mode === 'team') { openTeamUi(); return; }
       const tab = (v, label) => `<button data-action="cmpTab" data-v="${v}" class="${ui.tab === v ? 'on' : ''}">${esc(label)}</button>`;
       const tabs = ui.mode === 'source' ? `<p><span class="langs">${owned.vets.length ? tab('vets', t('cmpFromTrained')) : ''}${tab('plan', t('cmpFromTeams'))}${tab('uma', t('cmpFromUma'))}</span></p>` : '';
@@ -791,6 +833,7 @@
     const actions = {
       cmpSim: () => runSim(),
       cmpTeam: () => runTeam(),
+      cmpTrials: el => useTrials(ui.teams[Number(el.dataset.n)]),
       cmpTop: () => { squad.list = !squad.list; },
       // pinchar un puesto de «mi equipo» solo sirve para elegir quien va ahi
       cmpEdit: el => {
@@ -913,7 +956,7 @@
     });
 
     restore();
-    return { local, clean, render, actions, change, fromSlot, reopen: openUi, search: value => { if (ui) { ui.q = value; results(); } } };
+    return { local, clean, render, actions, change, fromSlot, importTrials, reopen: openUi, search: value => { if (ui) { ui.q = value; results(); } } };
   }
 
   root.Comparar = { create };

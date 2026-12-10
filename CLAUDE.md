@@ -133,7 +133,11 @@ llena con sus entrenadas **o a mano** (sus datos de umadump pueden estar atrasad
 solo si el personaje ya está en el equipo y cambió algo, o si a la pista le queda un hueco; para reemplazar a otra uma
 se arrastra A o B hasta su puesto (pregunta si la que se pierde era hecha a mano). **Pinchar un puesto solo elige quién va ahí**; para comparar se
 arrastra a A o B (o botones ↓A / ↓B), y arrastrando entre puestos se intercambian. En Equipos tampoco se puede
-elegir un personaje ya puesto. No hay lector de `team_stadium_replay` (falta un archivo de ejemplo).
+elegir un personaje ya puesto.
+«Cargar de Team Trials» (o «Mis datos») llena el equipo con una repetición (`L.readTrials`, `importTrials`):
+`race_replays/team_stadium/TT-*.json` de umadump. **Hecho leyendo el código de umadump, sin un archivo real**: faltan por
+confirmar `distance_type` (1–5 = Sprint…Dirt) y cómo salen rival y relleno. Si dos entrenadores empatan, pregunta cuál eres;
+no se guardan nombres ni `viewer_id`. `own.source: 'trials'` = copiada de la repetición.
 «Analizar equipo» (solo local) simula cada pista (300 carreras) y ordena las 15 del 1 al 15, con las 3 más bajas
 en rojo (ver «Las 3 de cada pista corren juntas»). No es el puntaje de Team Trials.
 
@@ -177,8 +181,7 @@ El usuario quiere comparar builds y simular puntaje de Team Trials (referencias:
 MIT, y `pant4321/uma-legacy`, Apache 2.0). Pide proponer cada funcionalidad y **esperar su aprobación** antes de
 cada cambio importante. Hecho: entrenadas en el tablero, pestaña
 «Comparar» y simulación de activaciones (solo local). Pendiente de decidir: si los datos del juego van al
-repositorio (choca con «solo GameTora y uma.moe»). `team_stadium_replay.json` de umadump serviría solo
-para rellenar las 15 automáticamente; el usuario aún no tiene ese archivo, así que ese lector no está hecho.
+repositorio (choca con «solo GameTora y uma.moe»). La repetición de Team Trials ya se lee (ver «Pestaña Comparar»).
 
 ## Hecho hasta ahora
 

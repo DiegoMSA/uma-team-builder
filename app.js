@@ -811,6 +811,7 @@
     D, L, G, t, esc, $, state, owned, save, store, team, TT, vetOf, putVet, umaImg, umaLabel, skillChip, points, warnText, STAT_NAMES, STYLE_SHORT,
     openDialog: (...args) => openDialog(...args), closeDialog: () => closeDialog(), toast: text => toast(text),
     render: () => render(),
+    showCompare: () => { state.view = 'compare'; render(); },
     // el buscador de la comparacion, para poder volver desde la ficha de una habilidad
     setPicker: value => { picker = value; },
   });
@@ -1222,6 +1223,7 @@
         <li><code>support_card_data.json</code> — ${esc(t('dCards'))}: <b>${Object.keys(owned.cards).length}</b></li>
         <li><code>card_data.json</code> — ${esc(t('dUmas'))}: <b>${Object.keys(owned.umas).length}</b></li>
         <li><code>trained_chara_data.json</code> — ${esc(t('dVets'))}: <b>${owned.vets.length}</b></li>
+        <li><code>race_replays/team_stadium/TT-….json</code> — ${esc(t('dTrials'))}</li>
       </ul>
       <p class="tools"><button data-action="clearOwned">${esc(t('deleteData'))}</button></p>`);
   }
@@ -1241,11 +1243,14 @@
   async function loadFiles(files) {
     const done = [];
     let teams = false;
+    let trials = null;       // repeticion de Team Trials: se aplica al final, ya con tus entrenadas leidas
     for (const file of files) {
       try {
         const json = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
         // arrastrado aqui tambien vale un archivo de copia
         if (json?.app === 'uma-team-builder') { restore(json); teams = true; done.push(t('teamsLoaded')); continue; }
+        const replay = L.readTrials(json);
+        if (replay) { trials = replay; continue; }
         const r = L.readDump(json);
         if (!r) { done.push(t('badFormat', file.name)); continue; }
         owned[r.type] = r.data;
@@ -1258,8 +1263,11 @@
     if (!Object.keys(owned.umas).length) owned.vets.forEach(v => { owned.umas[v.card] = { talent: 5, assumed: true }; });
     saveOwned();
     render();
-    if (teams && files.length === 1) closeDialog(); else dataDialog();
-    toast(t('loadedFiles', done.join(' · ')));
+    if (trials) { if (dialog.open) closeDialog(); }
+    else if (teams && files.length === 1) closeDialog();
+    else dataDialog();
+    if (done.length) toast(t('loadedFiles', done.join(' · ')));
+    if (trials) cmp.importTrials(trials.teams);
   }
 
   /* ---------- editor de listas ---------- */
@@ -1706,7 +1714,7 @@
     else if (el.dataset.change === 'seekS') { state.seekS = el.checked; render(); plannerDialog(); }
     else if (el.dataset.change === 'blueFilter') { state.blueFilter = el.value; save(); plannerDialog(); }
     else if (['parentSort', 'greenKey', 'greenWhere'].includes(el.dataset.change)) { state[el.dataset.change] = el.value; save(); plannerDialog(); }
-    else if (el.id === 'files') loadFiles([...el.files]);
+    else if (el.id === 'files' || el.id === 'trialsFile') loadFiles([...el.files]);
     else if (el.id === 'teamFile' && el.files[0]) {
       try {
         const json = JSON.parse(await el.files[0].text());

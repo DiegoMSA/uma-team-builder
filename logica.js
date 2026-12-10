@@ -933,6 +933,41 @@
 
   /* ---------- archivos de umadump ---------- */
 
+  // las 10 aptitudes en el mismo orden que GameTora (ver APT); el juego las da como 1 = G ... 8 = S
+  const APT_FIELDS = ['proper_ground_turf', 'proper_ground_dirt', 'proper_distance_short', 'proper_distance_mile', 'proper_distance_middle',
+    'proper_distance_long', 'proper_running_style_nige', 'proper_running_style_senko', 'proper_running_style_sashi', 'proper_running_style_oikomi'];
+  const aptitudes = r => {
+    const out = APT_FIELDS.map(f => 'GFEDCBAS'[(Number(r[f]) || 0) - 1] || '');
+    return out.every(Boolean) ? out.join('') : '';
+  };
+
+  // Repeticion de Team Trials (race_replays/team_stadium/TT-*.json): las 5 carreras con las 12 de cada una.
+  // Devuelve un equipo por entrenador (el tuyo y el rival). El nombre solo sirve para elegir y no se guarda.
+  // Formato sacado del codigo de umadump; distance_type 1 a 5 = Sprint, Mile, Medium, Long y Dirt.
+  function readTrials(json) {
+    const races = json?.race_start_params_array;
+    const results = json?.race_result_array;
+    if (!Array.isArray(races) || !Array.isArray(results)) return null;
+    const num = v => Number(v) || 0;
+    const TRACKS = ['sprint', 'mile', 'medium', 'long', 'dirt'];
+    const trainers = new Map();
+    races.forEach((race, n) => {
+      const result = results.find(r => r?.round === race?.round) || results[n];
+      const key = TRACKS[num(result?.distance_type) - 1] || TRACKS[num(race?.round) - 1];
+      if (!key) return;
+      (race?.race_horse_data_array || []).forEach(h => {
+        if (!num(h.viewer_id) || !num(h.card_id)) return;       // sin viewer_id son las de relleno
+        if (!trainers.has(h.viewer_id)) trainers.set(h.viewer_id, { name: String(h.trainer_name || '').slice(0, 30), umas: [] });
+        trainers.get(h.viewer_id).umas.push({
+          key, order: num(h.team_member_id), vet: num(h.trained_chara_id), card: num(h.card_id), style: num(h.running_style), rarity: num(h.rarity),
+          stats: [num(h.speed), num(h.stamina), num(h.pow ?? h.power), num(h.guts), num(h.wiz)], apt: aptitudes(h),
+          skills: (h.skill_array || []).map(x => [num(x.skill_id), num(x.level) || 1]),
+        });
+      });
+    });
+    return { teams: [...trainers.values()] };
+  }
+
   // Devuelve solo lo necesario; nunca se guarda viewer_id ni datos de otras personas.
   function readDump(json) {
     const rows = Array.isArray(json) ? json : Object.values(json || {});
@@ -945,13 +980,6 @@
     if ('trained_chara_id' in first) {
       const factors = list => (list || []).map(f => num(f.factor_id)).filter(Boolean);
       const wins = list => (list || []).map(num).filter(Boolean);
-      // las 10 aptitudes en el mismo orden que GameTora (ver APT); el juego las da como 1 = G ... 8 = S
-      const APT_FIELDS = ['proper_ground_turf', 'proper_ground_dirt', 'proper_distance_short', 'proper_distance_mile', 'proper_distance_middle',
-        'proper_distance_long', 'proper_running_style_nige', 'proper_running_style_senko', 'proper_running_style_sashi', 'proper_running_style_oikomi'];
-      const aptitudes = r => {
-        const out = APT_FIELDS.map(f => 'GFEDCBAS'[num(r[f]) - 1] || '');
-        return out.every(Boolean) ? out.join('') : '';
-      };
       return {
         type: 'vets',
         data: rows.filter(r => r.card_id).map(r => ({
@@ -974,6 +1002,6 @@
     return null;
   }
 
-  const api = { create, readDump, STYLES, DISTANCES, STYLE_NAMES, DIST_NAMES, APT, norm };
+  const api = { create, readDump, readTrials, STYLES, DISTANCES, STYLE_NAMES, DIST_NAMES, APT, norm };
   if (typeof module !== 'undefined') module.exports = api; else root.Logica = api;
 })(typeof window !== 'undefined' ? window : globalThis);
