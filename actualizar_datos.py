@@ -33,14 +33,14 @@ GT = "https://gametora.com/data"
 UM = "https://uma.moe"
 AGENTE = "uma-team-builder/1.0"
 PAUSA = 2.0                      # segundos minimos entre peticiones al mismo sitio
-FORMATO = 9                      # subir si cambia la forma de data.js
+FORMATO = 10                     # subir si cambia la forma de data.js
 
 CM_JSON = AQUI / "cm.json"
 
 ARCHIVOS_GT = ("skills", "character-cards", "support-cards", "scenarios", "evolutions",
                "events/champions-meeting", "en/events/champions-meeting", "en/foresight/timeline",
                "en/foresight/predicted_releases", "static/skill_conditions", "dict/te_names_by_id_en",
-               "en/db-files/succession_relation", "en/db-files/succession_relation_member")
+               "en/db-files/succession_relation", "en/db-files/succession_relation_member", "races")
 
 _robots, _ultima = {}, {}
 
@@ -326,7 +326,7 @@ def datos_del_juego(anterior, forzar):
     if anterior and not forzar and anterior.get("meta", {}).get("sources") == versiones:
         print("  sin cambios en GameTora ni uma.moe")
         datos = {k: anterior[k] for k in ("umas", "cards", "factors", "scenarios", "relations",
-                                          "glossary", "events", "g1", "cm")}
+                                          "glossary", "events", "g1", "races", "cm")}
         datos["skills"] = {int(k): v for k, v in anterior["skills"].items()}
         return datos, versiones
 
@@ -357,6 +357,7 @@ def datos_del_juego(anterior, forzar):
         "glossary": glosario(skills, gt("static/skill_conditions")),
         "events": eventos_de_evolucion(umas, gt("dict/te_names_by_id_en")),
         "g1": g1,
+        "races": construir_carreras(carreras, gt("races")),
         "cm": construir_cm(gt("events/champions-meeting"), gt("en/events/champions-meeting"), futuros, skills),
         "relations": construir_relaciones(gt("en/db-files/succession_relation"),
                                           gt("en/db-files/succession_relation_member")),
@@ -364,6 +365,24 @@ def datos_del_juego(anterior, forzar):
     if len(datos["umas"]) < 100 or len(datos["cards"]) < 200 or len(datos["skills"]) < 500:
         sys.exit("Los datos llegaron incompletos; no se reemplaza data.js")
     return datos, versiones
+
+
+def construir_carreras(carreras, fichas):
+    """Las G1 de Global con su superficie y distancia: para saber cuales puede correr una uma."""
+    por_id = {f["id"]: f for f in fichas}
+    out = {}
+    for c in carreras:
+        if not any(w["win_saddle_type"] == 3 for w in c["win_saddles"]):
+            continue
+        f = por_id.get(c["race_instance_id"]) or next((x for x in fichas if x.get("race_id") == c["race_id"]), None)
+        if not f:
+            continue
+        metros = f["distance"]
+        distancia = "sprint" if metros <= 1400 else "mile" if metros <= 1800 else "medium" if metros <= 2400 else "long"
+        carrera = out.setdefault(c["name"], {"n": c["name"], "s": "dirt" if f["terrain"] == 2 else "turf", "d": distancia, "w": []})
+        # una carrera puede dar varios titulos (cambia de sede): todos cuentan como la misma
+        carrera["w"] = sorted(set(carrera["w"]) | {w["saddle_id"] for w in c["win_saddles"] if w["win_saddle_type"] == 3})
+    return list(out.values())
 
 
 # ---------------------------------------------------------------- Champions Meeting

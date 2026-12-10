@@ -27,6 +27,7 @@ El README (en inglés) es para el público general; estas notas son para trabaja
   listas (`groupSkillIds`, `heritablePool`, `cleanGroups`), lectura de umadump (`readDump`).
 - `simulador.js`, `simulador/`: simulación de activaciones (ver más abajo).
 - `comparar.js`: pestaña «Comparar» (`window.Comparar.create`, `app.js` le pasa lo compartido).
+- `herencia.js`: pestaña «Herencia» (`window.Herencia.create`, igual).
 - `i18n.js`: textos `es`/`en` y traductores de condiciones, efectos y evoluciones.
 - `data.js`: **generado** (`window.UMA_DATA`: cards, cm, events, factors, g1, glossary, groups, meta,
   relations, scenarios, skills, umas). No editar a mano.
@@ -38,7 +39,7 @@ El README (en inglés) es para el público general; estas notas son para trabaja
 - `uma_moe_grupos.json`: lista de recomendaciones del proyecto (ids de chispa + `nombres`), sale de la
   lista que ajustó el usuario. Tras editarla hay que correr `actualizar_datos.py` (la copia en `data.js`).
 - `actualizar_datos.py`: solo librería estándar; baja de GameTora y uma.moe, genera `data.js` y
-  `cm.json`. `FORMATO` (ahora 9) fuerza una reconstrucción al cambiar. `--forzar` baja todo otra vez.
+  `cm.json`. `FORMATO` (ahora 10) fuerza una reconstrucción al cambiar. `--forzar` baja todo otra vez.
 - `.github/workflows/actualizar-datos.yml`: cada lunes corre el actualizador y guarda `data.js` y
   `cm.json` si cambiaron.
 
@@ -193,36 +194,23 @@ verde obligatoria, filtro de azules 9★, orden por skills o afinidad, aptitudes
 uma arriba), cartas sugeridas, listas de recomendaciones propias con exportar/importar `.json`,
 datos de Champions Meeting en `cm.json`, README en inglés, repositorio público con Pages.
 
-## Pendiente: página de planificación de herencias
+## Pestaña «Herencia» (versión 0.3, publicada el 2026-12-10)
 
-**Aparcada por ahora.** Hay un primer diseño en la rama local `herencias` (sin subir); sus decisiones
-están en el `CLAUDE.md` de esa rama. Lo de abajo es el planteamiento original.
+Sirve para una uma que se va a correr o para un futuro padre. Árbol de objetivo, 2 padres y 4 abuelos
+(`herencia.js`; reglas en `logica.js`: `lineage`, `startAptitudes`, `g1For`, `lineageAffinity`, `matchesPink`,
+`fits`). Cada hueco es `{ vet }` (entrenada, trae sus dos padres) o `{ card }` (por entrenar), más `pink`: la rosa
+que se quiere ahí. Esa rosa filtra el buscador (en un padre, también las de sus dos abuelos, en cualquier orden),
+se supone para las aptitudes si no hay entrenada, y cada casilla vacía dice «Tienes N así» o «hay que
+entrenarlo». Se guarda en `state.inherit` (va en la copia de seguridad). Los filtros de habilidades (generales,
+estilo, distancia; de la lista en uso) van junto al objetivo. En cada entrenada se muestran las **G1 distintas
+ganadas**, contadas por carrera (`D.races[].w`: varios títulos pueden ser la misma). `D.races` (34 G1 con superficie
+y distancia) lo genera el actualizador (`FORMATO` 10). «G1 que puede correr» = C o mejor en superficie y distancia
+(fijo, el usuario no quiso selector); no mira choques de calendario. La afinidad no suma el bono por G1 compartidas.
 
-Idea del usuario: una página (o vista) aparte para planear la herencia a fondo, centrada en las
-**chispas rosas** para que la uma objetivo pueda correr más G1; con padres, abuelos y bisabuelos;
-mostrando una sola uma aparte como un puesto del tablero; y que pudiera usarse con una uma de
-Champions Meeting. Está sin diseñar. **Antes de construir nada, pregunta al usuario:**
-
-1. **Profundidad del árbol.** Solo padres y abuelos dan chispas; los bisabuelos no. ¿Quieres verlos
-   igualmente (por afinidad y para saber qué G1 hay en la línea) o la vista solo cuenta los dos niveles
-   que dan chispas?
-2. **Origen de los padres.** ¿Solo tus entrenadas reales de umadump, o también padres hipotéticos
-   (elegir un personaje y suponer sus chispas) para planear lo que aún no tienes?
-3. **Objetivo de «más G1».** ¿Se mide como número de G1 en las carreras compartidas (bono de
-   afinidad), como chispas de carrera G1 (tipo 2), como las aptitudes rosas que se necesitan para
-   correr esos G1, o varias cosas a la vez? ¿Qué lista de G1 es la objetivo (por distancia, por
-   superficie, o la de una CM concreta)?
-4. **Uma de CM.** ¿Cómo entra? Hay `cm.json` con la pista de cada CM (superficie, distancia, estación,
-   clima…). ¿Elegir una CM y que la vista priorice las aptitudes y chispas de esa pista, y sus
-   habilidades dependientes de pista?
-5. **Alcance con el tablero.** ¿La uma sale del tablero de Team Trials (se elige un puesto) o es
-   independiente y guarda su propio plan?
-6. **Resultado esperado.** ¿Una pareja recomendada, un árbol completo editable (arrastrar entrenadas a
-   cada hueco) o una comparación de opciones?
-
-Piezas ya hechas que se pueden reutilizar: `aptitudeAfter`, `parentProfile`/`scoreParents`,
-`chosenParents`, `aptPanel` (panel de aptitudes), `vetBlock` y `plannerDialog` en `app.js`, los datos
-`D.g1` (lista de ids de los títulos de G1 que se ganan, `win_saddle`) y `D.relations` (afinidad).
+La idea viene de https://design.u-ma.org. Había un diseño anterior en una rama local `herencias` (sin subir, en el
+otro PC); el usuario dijo que no estaba muy avanzado. Pidió empezar simple y mejorar según lo vaya probando.
+Al cambiar la rosa de una casilla la lista se queda donde se estaba (`spotAfterPink`); al usuario le molestaba que
+saltara. Ideas sin pedir: buscar el árbol completo solo, padres prestados, choques de calendario.
 
 ## Otras ideas sueltas
 

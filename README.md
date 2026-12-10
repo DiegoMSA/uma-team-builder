@@ -75,6 +75,12 @@ use umadump, you can mark what you own with ☆ in the search windows.
   top with its 10 aptitudes: the ones raised by pink sparks change, and the ones already at A appear in
   gold because they could reach S through events. You can also require a green spark such as
   *564 Escapades* in a parent or grandparent.
+- **Inheritance tree**: a separate tab for a target uma, its two parents and four grandparents, whether you are
+  building an uma to race or a future parent. Choose the pink spark you want in each box and your trained umas
+  that match show up beside it (for a parent, their own parents have to match too); if none does, the box tells
+  you to train it. Mix trained umas with umas still to be trained and their assumed pinks. It shows the
+  aptitudes each one starts with, how many G1 races it can run (C or better on surface and distance) and which
+  it cannot, the G1 each trained uma has won, affinity, and the skills from your list that can be inherited.
 - **Cards you could use**: suggestions while the deck still has a free slot.
 - **Team image**: the *Image* button draws your 15 umas (portrait, running style and six cards each) in one
   picture and copies it to the clipboard, ready to paste into a chat. No file is saved.
@@ -106,6 +112,8 @@ use umadump, you can mark what you own with ☆ in the search windows.
 - Recommendations come from a simple scoring system. It is a helper, not a race simulator.
 - Activation warnings check style, distance, surface and course data; the race itself is not simulated.
 - Parent affinity does not include the bonus for shared G1 races.
+- The inheritance tree does not check calendar clashes between races, and only your own trained umas are searched
+  (no borrowed parents).
 - Skills granted by race or scenario sparks are not considered.
 - The game data is updated weekly from public sources; brand-new content can take a few days to appear.
 
@@ -117,7 +125,7 @@ internet connection.
 
 ## For contributors
 
-- `index.html`, `estilos.css`, `app.js`: interface · `logica.js`: game rules · `comparar.js`: compare tab · `i18n.js`: texts
+- `index.html`, `estilos.css`, `app.js`: interface · `logica.js`: game rules · `comparar.js`: compare tab · `herencia.js`: inheritance tab · `i18n.js`: texts
 - `data.js` and `cm.json` are **generated** by `python actualizar_datos.py` (standard library only; use
   `--forzar` to download everything again). A GitHub workflow runs it every Monday and commits the result.
 - The updater is polite: it checks indexes first, respects `robots.txt`, waits 2 seconds between requests

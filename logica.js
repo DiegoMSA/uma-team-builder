@@ -920,7 +920,112 @@
       return { total, stats, unique, skills, missing };
     }
 
+    /* ---------- arbol de herencia ---------- */
+
+    // objetivo, dos padres y cuatro abuelos. Cada hueco: { card, pink: [aptitud, estrellas] } (uma que se piensa
+    // entrenar) o { vet: id } (una entrenada propia, que ya trae sus dos padres)
+    const TREE = { target: ['p1', 'p2'], p1: ['g11', 'g12'], p2: ['g21', 'g22'] };
+    const SPOTS = ['target', 'p1', 'p2', 'g11', 'g12', 'g21', 'g22'];
+
+    // pasa un hueco a { card, factors, wins, parents, vet }; los abuelos de una entrenada salen de sus datos
+    function lineage(tree, spot, vets) {
+      const node = tree[spot];
+      if (!node) {
+        // un padre aun sin elegir: sus abuelos igual reparten chispas
+        const below = spot === 'target' ? [] : (TREE[spot] || []).map(s => lineage(tree, s, vets));
+        return below.some(Boolean) ? { card: null, vet: null, factors: [], wins: [], parents: below } : null;
+      }
+      if (node.vet) {
+        const vet = vets.find(v => v.id === node.vet);
+        if (!vet) return null;
+        // sus dos padres, en el orden que cumple lo que se pidio a cada abuelo
+        const order = grandOrder(vet, (TREE[spot] || []).map(s => tree[s]?.pink || null)) || [0, 1];
+        return { card: vet.card, vet, factors: vet.factors, wins: vet.wins || [],
+          parents: order.map(i => vet.parents?.[i]).map(p => (p ? { card: p.card, factors: p.factors, wins: p.wins || [], parents: [] } : null)) };
+      }
+      const pink = node.pink && PINK_FACTOR[node.pink[0]] ? [Number(PINK_FACTOR[node.pink[0]]) * 10 + node.pink[1]] : [];
+      return { card: node.card || null, vet: null, factors: pink, wins: [], parents: (TREE[spot] || []).map(s => lineage(tree, s, vets)) };
+    }
+
+    // rosa pedida: [aptitud, estrellas minimas]
+    const hasPink = (factors, [apt, stars]) => starsOf([{ factors }], PINK_FACTOR[apt]) >= stars;
+    // en que orden quedan los padres de una entrenada para cumplir lo pedido a los dos abuelos; null si no cumple
+    function grandOrder(vet, wanted) {
+      return [[0, 1], [1, 0]].find(order => wanted.every((w, i) => !w || (vet.parents?.[order[i]] && hasPink(vet.parents[order[i]].factors, w)))) || null;
+    }
+    const matchesPink = (vet, own, grands = []) => (!own || hasPink(vet.factors, own)) && !!grandOrder(vet, grands);
+
+    // titulos G1 distintos que ha ganado
+    const g1Wins = wins => (D.races || []).filter(r => r.w.some(id => (wins || []).includes(id))).length;
+
+    // padres y abuelos: los que reparten chispas
+    const ancestors = node => node.parents.filter(Boolean).flatMap(p => [p, ...p.parents.filter(Boolean)]);
+    const starsOf = (list, key) => list.reduce((a, n) => a + n.factors.reduce((b, f) => b + (String(Math.floor(f / 10)) === key ? f % 10 : 0), 0), 0);
+
+    // aptitudes con las que arranca una uma que se va a entrenar con ese arbol
+    function startAptitudes(node) {
+      const uma = umaById.get(node.card);
+      const sources = ancestors(node);
+      return APT_ORDER.map(apt => {
+        const stars = starsOf(sources, PINK_FACTOR[apt]);
+        const from = uma.apt[APT[apt]];
+        const steps = stars >= 10 ? 4 : stars >= 7 ? 3 : stars >= 4 ? 2 : stars >= 1 ? 1 : 0;
+        const at = LETTERS.indexOf(from);
+        return { apt, from, to: LETTERS[Math.max(at, Math.min(at + steps, LETTERS.indexOf('A')))], stars };
+      });
+    }
+
+    // G1 que puede correr con al menos `min` en superficie y distancia
+    function g1For(apt, min = 'C') {
+      const ok = k => LETTERS.indexOf(apt[APT[k]]) >= LETTERS.indexOf(min);
+      const can = [], lost = [];
+      (D.races || []).forEach(r => (ok(r.s) && ok(r.d) ? can : lost).push(r));
+      return { can, lost };
+    }
+
+    // afinidad de una uma con sus padres y abuelos, mas las G1 que cada padre comparte con los suyos
+    function lineageAffinity(node) {
+      const me = charOfCard(node.card);
+      let total = 0, shared = 0;
+      const parents = node.parents.filter(Boolean);
+      parents.forEach(p => {
+        const cid = charOfCard(p.card);
+        total += affinity(me, cid);
+        const wins = new Set(p.wins.filter(w => g1.has(w)));
+        p.parents.filter(Boolean).forEach(gp => {
+          total += affinity(me, cid, charOfCard(gp.card));
+          shared += new Set(gp.wins.filter(w => wins.has(w))).size;
+        });
+      });
+      if (parents.length === 2) total += affinity(charOfCard(parents[0].card), charOfCard(parents[1].card));
+      return { total, shared };
+    }
+
+    // todo lo de una uma por entrenar: aptitudes, G1, afinidad y estrellas de cada habilidad que buscas
+    function evaluateNode(node, { min = 'C', wanted = [] } = {}) {
+      const apt = startAptitudes(node);
+      const sources = ancestors(node);
+      const skills = new Map();
+      wanted.forEach(id => {
+        const stars = skillStars(sources, id);
+        if (stars) skills.set(id, stars);
+      });
+      return { apt, g1: g1For(apt.map(a => a.to).join(''), min), affinity: lineageAffinity(node), skills };
+    }
+    const skillStars = (list, id) => [skill(id)?.factor, ...(skill(id)?.plus || [])].filter(Boolean).reduce((a, k) => a + starsOf(list, k), 0);
+
+    // si un personaje puede ir en ese hueco: el padre no repite al objetivo ni al otro padre; el abuelo, a su hijo
+    function fits(tree, spot, card, vets) {
+      const cid = charOfCard(card);
+      const same = s => { const n = lineage(tree, s, vets); return !!n && charOfCard(n.card) === cid; };
+      if (spot === 'target') return true;
+      if (spot === 'p1' || spot === 'p2') return !same('target') && !same(spot === 'p1' ? 'p2' : 'p1');
+      const parent = spot.startsWith('g1') ? 'p1' : 'p2';
+      return !same(parent) && !same(spot.endsWith('1') ? `${spot.slice(0, 2)}2` : `${spot.slice(0, 2)}1`);
+    }
+
     return {
+      TREE, SPOTS, lineage, startAptitudes, g1For, lineageAffinity, evaluateNode, skillStars, starsOf, fits, matchesPink, g1Wins,
       rating, ratingGrade, placeScore,
       skillPoints, witChance, buildScore, compareBuilds,
       vetApt, vetStyle, vetFit, fillTeams,

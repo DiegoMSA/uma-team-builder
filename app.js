@@ -71,7 +71,8 @@
     general: saved.general !== false,
     seekS: saved.seekS === true,
     pickVets: saved.pickVets === true,            // elegir uma entre tus entrenadas
-    view: saved.view === 'compare' ? 'compare' : 'teams',
+    view: ['compare', 'inherit'].includes(saved.view) ? saved.view : 'teams',
+    inherit: null,                                // se limpia mas abajo, con la pestana Herencia
     compare: null,                                // se limpia mas abajo, con la pestana Comparar
     blueFilter: ['same', 'any'].includes(saved.blueFilter) ? saved.blueFilter : '',
     parentSort: saved.parentSort === 'affinity' ? 'affinity' : 'skills',
@@ -817,13 +818,23 @@
   });
   state.compare = cmp.clean(saved.compare);
 
+  /* ---------- herencia (herencia.js) ---------- */
+
+  const inh = window.Herencia.create({
+    D, L, G, t, esc, $, state, owned, save, umaImg, umaLabel, skillChip, PINK_KEY,
+    groups: () => groups || D.groups, today: TODAY, lang: () => I.lang,
+  });
+  state.inherit = inh.clean(saved.inherit);
+
   function renderView() {
     document.body.classList.toggle('view-compare', state.view === 'compare');
+    document.body.classList.toggle('view-inherit', state.view === 'inherit');
     document.querySelectorAll('[data-action="view"]').forEach(b => {
-      b.textContent = t(b.dataset.view === 'compare' ? 'viewCompare' : 'viewTeams');
+      b.textContent = t({ compare: 'viewCompare', inherit: 'viewInherit' }[b.dataset.view] || 'viewTeams');
       b.classList.toggle('on', b.dataset.view === state.view);
     });
     if (state.view === 'compare') cmp.render(); else $('#compare').innerHTML = '';
+    if (state.view === 'inherit') inh.render(); else $('#inherit').innerHTML = '';
   }
 
   function render() {
@@ -856,7 +867,7 @@
     if (!dialog.open) dialog.showModal();
   }
   // la bienvenida es lo primero que se abre: al cerrarse una ventana ya se ha visto
-  const VERSION = '0.2';
+  const VERSION = '0.3';
   const markWelcomed = () => { if (state.welcomed !== VERSION) { state.welcomed = VERSION; save(); } };
   const closeDialog = () => { if (dialog.open) dialog.close(); previous = null; markWelcomed(); };
 
@@ -1120,7 +1131,7 @@
     const evos = evolved ? D.umas.flatMap(x => G.evolutionsOf(x.id).filter(e => e.to === id)).slice(0, 1) : (u ? G.evolutionsOf(u.id, id) : []);
     const block = G.blockedBy(id, slot.wanted);
     const scen = (s.sce || []).map(n => G.scenarioById.get(n)).filter(x => x && shownScenarios().includes(x));
-    const action = state.view === 'compare' || !u || own || (evolved && !G.evolutionsOf(u.id).some(e => e.to === id)) ? ''
+    const action = state.view !== 'teams' || !u || own || (evolved && !G.evolutionsOf(u.id).some(e => e.to === id)) ? ''
       : slot.wanted.includes(id) ? `<button disabled>${esc(t('added'))}</button>`
         : block ? `<button disabled>${esc(blockText(block))}</button>`
           : !G.canAdd(id, slot, talentOf(slot)) ? `<button disabled>${esc(t('needDeck'))}</button>`
@@ -1229,10 +1240,11 @@
   }
 
   // el archivo de copia: equipos, decks guardados y tus listas de recomendadas
-  const backup = () => ({ app: 'uma-team-builder', teams: state.teams, decks: state.decks, lists: state.lists, listActive: state.listActive, compare: state.compare });
+  const backup = () => ({ app: 'uma-team-builder', teams: state.teams, decks: state.decks, lists: state.lists, listActive: state.listActive, compare: state.compare, inherit: state.inherit });
   function restore(json) {
     state.teams = cleanTeams(json.teams);
     if (json.compare) state.compare = cmp.clean({ team: state.compare.team, ...json.compare });
+    if (json.inherit) state.inherit = inh.clean(json.inherit);
     const incoming = cleanDecks(json.decks);
     state.decks = [...state.decks.filter(d => !incoming.some(x => x.name === d.name)), ...incoming];
     const lists = cleanLists(json.lists);
@@ -1492,6 +1504,7 @@
 
   const actions = {
     ...cmp.actions,
+    ...inh.actions,
     view: el => { state.view = el.dataset.view; render(); window.scrollTo(0, 0); offerGuide(); },
     cmpGuide: () => compareGuide(),
     compareSlot: () => { const { key, i } = selected(); cmp.fromSlot(key, i); state.view = 'compare'; render(); window.scrollTo(0, 0); offerGuide(); },
@@ -1670,6 +1683,7 @@
     if (!name) return;
     if (name === 'listq') { listUi.q = e.target.value; listParts(); return; }
     if (name === 'cmpq') { cmp.search(e.target.value); return; }
+    if (name === 'inhq') { inh.search(e.target.value); return; }
     picker[name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (name === 'mine') {
       state.mine[picker.kind === 'uma' ? 'umas' : picker.n === 5 ? 'borrowed' : 'cards'] = picker.mine;
@@ -1695,6 +1709,7 @@
   document.addEventListener('change', async e => {
     const el = e.target;
     if (el.dataset.cmp) { cmp.change(el); return; }
+    if (el.dataset.inh) { inh.change(el); return; }
     if (el.id === 'scenarioSelect') { state.scenario = el.value ? Number(el.value) : null; render(); }
     else if (el.dataset.rename !== undefined) {
       const d = state.decks[Number(el.dataset.rename)];
