@@ -42,6 +42,23 @@ use umadump, you can mark what you own with ☆ in the search windows.
 
 - **Board**: all 15 umas at a glance with portrait, running style, number of skills, deck and warnings.
   Click to edit, drag to swap.
+- **Your trained umas on the board** (needs `trained_chara_data.json`): in *Choose uma*, switch to *My trained
+  umas* to place them one by one, or press *Fill empty slots with my trained umas*, which prefers A aptitudes
+  and higher rating and never repeats a character. The slot shows its rating, stats, aptitudes and skills,
+  and the board shows the total rating.
+- **Compare**: put two builds side by side on a track, either your trained umas, your plan or a made-up one
+  with stats typed by hand (you can copy a trained uma and change it). It shows which skills differ and what
+  they should be worth, and only calls one better when it loses nowhere. It is a quick calculation, **not** a
+  race simulation. A local copy can also simulate how often each skill activates (see `simulador/`); the
+  public page does not include that engine or its game data.
+- **Skill warnings**: each slot of your team is marked with ✕ for skills that can never activate on that track or
+  style, and ⚠ for the ones that activate rarely; hover to see which. Percentages (and the ⚠ threshold you choose) need the
+  local simulation, and are estimates.
+- **Team analysis** (local copy only): your umas of each track race together; each gets estimated points (skills
+  plus finishing place), the three lowest are marked and the best of each track is suggested as Ace. Comparing A and B
+  shows your team's estimated points with one or the other.
+- **Rating and rank**: umas show their evaluation score and rank (A, SS, UG, UF1…). Trained umas use the
+  value from your data; the ones typed by hand are calculated from stats, unique level and skills.
 - **Deck**: six cards (the last one borrowed), copy and paste between umas, named saved decks.
 - **Skills**: click a skill for its activation conditions, effects and where it comes from. Golds are only
   available if the uma, its potential, the deck or the scenario gives them; otherwise only the white
@@ -97,11 +114,16 @@ internet connection.
 
 ## For contributors
 
-- `index.html`, `estilos.css`, `app.js`: interface · `logica.js`: game rules · `i18n.js`: texts
+- `index.html`, `estilos.css`, `app.js`: interface · `logica.js`: game rules · `comparar.js`: compare tab · `i18n.js`: texts
 - `data.js` and `cm.json` are **generated** by `python actualizar_datos.py` (standard library only; use
   `--forzar` to download everything again). A GitHub workflow runs it every Monday and commits the result.
 - The updater is polite: it checks indexes first, respects `robots.txt`, waits 2 seconds between requests
   and stops if a site answers 401, 403 or 429.
+- `valores.js` holds the rating value of each skill and the rank thresholds, taken once from the game
+  database published by uma.moe. The updater does not refresh it yet.
+- `simulador/` builds the optional race simulator (local only, needs Docker). The engine is
+  [kachi-dev/uma-race-simulator](https://github.com/kachi-dev/uma-race-simulator) (MIT); the build patch, the filler
+  rivals and the skill point values follow [pant4321/uma-legacy](https://github.com/pant4321/uma-legacy) (Apache 2.0).
 - `uma_moe_grupos.json` is the default recommendation list.
 - `cm.json` lists the Japanese Champions Meetings with their course and the skills that depend on it,
   built from GameTora data. The page does not use it yet.

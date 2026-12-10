@@ -751,7 +751,179 @@
       return { parents: list, targets, ...scoreParents(list, extra) };
     }
 
+    /* ---------- entrenadas en el tablero ---------- */
+
+    const STYLE_KEYS = Object.keys(STYLES);
+    // las leidas antes no guardaban aptitudes: se usan las de base de la uma
+    const vetApt = vet => vet.apt || umaById.get(vet.card)?.apt || '';
+    const gradeNum = (apt, k) => LETTERS.indexOf(apt[APT[k]]) + 1;      // 1 = G ... 8 = S
+
+    // el estilo con el que corre: el que tiene puesto si le sirve (A o S); si no, el de mejor aptitud
+    function vetStyle(vet) {
+      const apt = vetApt(vet);
+      const set = STYLE_KEYS[vet.style - 1];
+      if (set && gradeNum(apt, set) >= 7) return set;
+      return [...STYLE_KEYS].sort((a, b) => gradeNum(apt, b) - gradeNum(apt, a))[0];
+    }
+
+    // lo peor entre superficie, distancia y estilo; A y S cuentan igual (despues manda el rating)
+    function vetFit(vet, teamKey) {
+      const apt = vetApt(vet);
+      return Math.min(7, gradeNum(apt, teamKey === 'dirt' ? 'dirt' : 'turf'), gradeNum(apt, teamKey === 'dirt' ? 'mile' : teamKey), gradeNum(apt, vetStyle(vet)));
+    }
+
+    // reparte entrenadas en los huecos vacios, sin repetir personaje en el tablero
+    function fillTeams(teams, vets) {
+      const used = new Set();
+      const free = [];
+      Object.entries(teams).forEach(([key, list]) => list.forEach((slot, i) => {
+        if (slot.uma) used.add(umaById.get(slot.uma)?.cid); else free.push({ key, i });
+      }));
+      const keys = [...new Set(free.map(f => f.key))];
+      const options = (vets || []).filter(v => umaById.has(v.card)).flatMap(vet => keys.map(key => ({ vet, key, fit: vetFit(vet, key) })));
+      const scarce = Object.fromEntries(keys.map(key => [key, options.filter(o => o.key === key && o.fit === 7).length]));
+      // la mejor entrenada que sirva para dos pistas va a la que tiene menos donde elegir
+      options.sort((a, b) => b.fit - a.fit || b.vet.rank - a.vet.rank || scarce[a.key] - scarce[b.key]);
+      const out = [];
+      for (const { vet, key, fit } of options) {
+        const at = free.findIndex(f => f.key === key);
+        const cid = charOfCard(vet.card);
+        if (at < 0 || used.has(cid)) continue;
+        used.add(cid);
+        out.push({ ...free.splice(at, 1)[0], vet, style: vetStyle(vet), fit });
+      }
+      return out;
+    }
+
+    /* ---------- comparar builds (sin simular la carrera) ---------- */
+
+    // puntos de Team Trials por activar cada habilidad: valores segun UMA Legacy (pant4321/uma-legacy), no oficiales
+    function skillPoints(id, level = 1, rarity = 3) {
+      const s = skill(id);
+      if (isNegative(s)) return 0;
+      if (isUnique(s) && !s.orig) {
+        const lv = Math.min(10, Math.max(1, level));
+        return (lv === 1 ? 1500 : 1700 + (lv - 2) * 100) + (rarity >= 3 ? 500 : 0);
+      }
+      return s.r === 2 || s.r === 6 ? 1200 : 500;
+    }
+
+    // tirada de Wit previa a la carrera: 100 - 9000 / wit, minimo 20 %; lo que pasa de 1200 cuenta la mitad
+    // (formula del motor kachi-dev/uma-race-simulator, sin animo ni pista)
+    const witChance = wit => (wit > 0 ? Math.max(20, 100 - 9000 / (wit > 1200 ? 1200 + (wit - 1200) / 2 : wit)) / 100 : null);
+
+    // build = { style, rarity, stats[5], apt, skills: [[id, nivel]] }
+    function buildScore(build, teamKey) {
+      const ctx = context(teamKey, build.style);
+      const chance = witChance(build.stats[4]);
+      const rows = build.skills.map(([id, level]) => {
+        const s = skill(id);
+        const own = isUnique(s) && !s.orig;          // la unica propia no tira Wit
+        const kind = own ? 'unique' : s.r === 2 || s.r === 6 ? 'gold' : 'white';
+        const warns = warnings(id, ctx);
+        const max = warns.length ? 0 : skillPoints(id, level, build.rarity);
+        return { id, level, own, kind, warns, max, expected: own ? max : chance == null ? null : max * chance };
+      });
+      const sum = field => rows.reduce((a, r) => a + (r[field] || 0), 0);
+      // por tipo, solo las que puntuan: las que no activan van aparte
+      const by = Object.fromEntries(['unique', 'gold', 'white'].map(kind => {
+        const found = rows.filter(r => r.kind === kind && r.max > 0);
+        return [kind, { n: found.length, pts: found.reduce((a, r) => a + r.max, 0) }];
+      }));
+      return {
+        rows, chance, by, max: sum('max'), expected: chance == null ? null : Math.round(sum('expected')),
+        dead: rows.filter(r => r.warns.length).length,
+      };
+    }
+
+    // quien gana en una lista de pares [a, b]: 'a', 'b', 'same' o 'mixed'
+    function dominance(pairs) {
+      const up = pairs.some(([a, b]) => b > a);
+      const down = pairs.some(([a, b]) => a > b);
+      return up && down ? 'mixed' : up ? 'b' : down ? 'a' : 'same';
+    }
+
+    // veredicto prudente: solo dice que una es mejor si no pierde en nada de lo que se puede calcular
+    function compareBuilds(a, b, teamKey) {
+      const sa = buildScore(a, teamKey), sb = buildScore(b, teamKey);
+      const withWit = sa.expected != null && sb.expected != null;
+      const pa = withWit ? sa.expected : sa.max, pb = withWit ? sb.expected : sb.max;
+      const keys = x => [teamKey === 'dirt' ? 'dirt' : 'turf', teamKey === 'dirt' ? 'mile' : teamKey, x.style];
+      const ka = keys(a), kb = keys(b);
+      const parts = {
+        skills: Math.abs(pb - pa) < 50 ? 'same' : pb > pa ? 'b' : 'a',
+        stats: [...a.stats, ...b.stats].every(v => v > 0) ? dominance(a.stats.map((v, i) => [v, b.stats[i]])) : null,
+        // LETTERS va de G a S: mas indice es mejor nota
+        apt: dominance(ka.map((k, i) => [LETTERS.indexOf(a.apt[APT[k]]), LETTERS.indexOf(b.apt[APT[kb[i]]])])),
+      };
+      const found = Object.values(parts).filter(Boolean);
+      const verdict = parts.stats === null ? 'nostats'
+        : found.every(x => x === 'same') ? 'same'
+          : found.every(x => x === 'b' || x === 'same') ? 'b'
+            : found.every(x => x === 'a' || x === 'same') ? 'a' : 'unclear';
+      return { a: sa, b: sb, parts, verdict, withWit, diff: Math.round(pb - pa) };
+    }
+
+    // puntos de Team Trials por el puesto de llegada, 1.o a 12.o (tabla de GameTora; puede haber cambiado)
+    const PLACE_POINTS = [10000, 8000, 7000, 6000, 5000, 4000, 4000, 3000, 3000, 2000, 2000, 2000];
+    // places = carreras en las que llego en cada puesto; devuelve los puntos y el puesto de una carrera media
+    function placeScore(places, races) {
+      const mean = value => places.reduce((sum, n, i) => sum + n * value(i), 0) / races;
+      return { points: Math.round(mean(i => PLACE_POINTS[i])), average: mean(i => i + 1), wins: places[0] / races };
+    }
+
+    /* ---------- rating: la puntuacion que el juego pone a una entrenada ---------- */
+
+    // puntos por stat, en decimas: tramos de 50 hasta 1200, de 10 hasta 2000 y de 25 hasta 2500
+    const STAT_LOW = [5, 8, 10, 13, 16, 18, 21, 24, 26, 28, 29, 30, 31, 33, 34, 35, 39, 41, 42, 43, 52, 55, 66, 68];
+    const STAT_HIGH = [79, 80, 81, 83, 84, 85, 86, 87, 89, 91, 92, 93, 94, 96, 97, 98, 99, 101, 102, 104, 105, 106, 107, 109, 110, 111, 112, 114, 116, 117, 118, 119, 120, 122, 124, 125, 126, 127, 128, 129,
+      131, 132, 133, 135, 137, 138, 139, 140, 141, 143, 144, 145, 146, 148, 150, 151, 152, 153, 155, 156, 157, 158, 160, 161, 163, 164, 165, 166, 167, 169, 171, 172, 173, 174, 176, 177, 178, 179, 181, 182];
+    const STAT_SCORES = [0];
+    for (let i = 1, raw = 0; i <= 2500; i++) {
+      raw += i <= 1200 ? STAT_LOW[Math.min(23, Math.floor(i / 50))] : i <= 2000 ? STAT_HIGH[Math.min(79, Math.floor((i - 1200) / 10))] : 183 + Math.floor((i - 2001) / 25);
+      STAT_SCORES.push(Math.round(raw / 10));
+    }
+    // las habilidades de estilo, distancia o superficie valen segun la aptitud
+    const APT_TAGS = { 101: 'front', 102: 'pace', 103: 'late', 104: 'end', 201: 'sprint', 202: 'mile', 203: 'medium', 204: 'long', 501: 'turf', 502: 'dirt' };
+    const APT_RATE = { S: 1.1, A: 1.1, B: 0.9, C: 0.9, D: 0.8, E: 0.8, F: 0.8, G: 0.7 };
+    const RANK_NAMES = ['G', 'G+', 'F', 'F+', 'E', 'E+', 'D', 'D+', 'C', 'C+', 'B', 'B+', 'A', 'A+', 'S', 'S+', 'SS', 'SS+',
+      ...['UG', 'UF', 'UE', 'UD', 'UC', 'UB', 'UA', 'US'].flatMap(l => [l, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => l + n)])];
+
+    function ratingGrade(total) {
+      const mins = root.UMA_VALORES?.ranks;
+      if (!mins) return null;
+      let n = 0;
+      while (n + 1 < mins.length && total >= mins[n + 1]) n++;
+      return RANK_NAMES[n];
+    }
+
+    // build = { stats, apt, rarity, skills: [[id, nivel]] }; null si faltan stats o los valores
+    function rating(build) {
+      const values = root.UMA_VALORES?.skills;
+      if (!values || !build.stats.every(v => v > 0)) return null;
+      const stats = build.stats.reduce((sum, v) => sum + STAT_SCORES[Math.min(2500, v)], 0);
+      let unique = 0, skills = 0;
+      const missing = [];
+      build.skills.forEach(([id, level]) => {
+        const s = D.skills[id];
+        if (s && isUnique(s) && !s.orig) { unique += level * (build.rarity >= 3 ? 170 : 120); return; }
+        const value = values[id];
+        if (!value) { missing.push(id); return; }
+        const best = {};
+        value.slice(1).forEach(tag => {
+          const group = Math.floor(tag / 100);
+          best[group] = Math.max(best[group] || 0, APT_RATE[build.apt[APT[APT_TAGS[tag]]]]);
+        });
+        skills += Math.round(Object.values(best).reduce((a, rate) => Math.fround(a * Math.fround(rate)), value[0]));
+      });
+      const total = stats + unique + skills;
+      return { total, stats, unique, skills, missing };
+    }
+
     return {
+      rating, ratingGrade, placeScore,
+      skillPoints, witChance, buildScore, compareBuilds,
+      vetApt, vetStyle, vetFit, fillTeams,
       umaById, cardById, byName, skill, isNegative, isUnique, isEvolved, prerequisite, purchaseChain, totalCost,
       scenarioById, scenarioWindow, isReleased, setScenario, scenarioSkills, includedBy, blockedBy, baseOf, recommendMissing, recommendCards, aptitudeAfter, APT_ORDER, evaluateEvolutions, isGold, canAdd, addWanted, cleanWanted, evolutionsOf, pasteDeck,
       inheritance, sources, status, cardsGiving, context, activates, requires, position, situational, warnings,
@@ -773,6 +945,13 @@
     if ('trained_chara_id' in first) {
       const factors = list => (list || []).map(f => num(f.factor_id)).filter(Boolean);
       const wins = list => (list || []).map(num).filter(Boolean);
+      // las 10 aptitudes en el mismo orden que GameTora (ver APT); el juego las da como 1 = G ... 8 = S
+      const APT_FIELDS = ['proper_ground_turf', 'proper_ground_dirt', 'proper_distance_short', 'proper_distance_mile', 'proper_distance_middle',
+        'proper_distance_long', 'proper_running_style_nige', 'proper_running_style_senko', 'proper_running_style_sashi', 'proper_running_style_oikomi'];
+      const aptitudes = r => {
+        const out = APT_FIELDS.map(f => 'GFEDCBAS'[num(r[f]) - 1] || '');
+        return out.every(Boolean) ? out.join('') : '';
+      };
       return {
         type: 'vets',
         data: rows.filter(r => r.card_id).map(r => ({
@@ -780,6 +959,8 @@
           stats: [num(r.speed), num(r.stamina), num(r.power), num(r.guts), num(r.wiz)],
           memo: String(r.memo || '').slice(0, 40),
           skills: (r.skill_array || []).map(x => num(x.skill_id)),
+          levels: (r.skill_array || []).map(x => num(x.level) || 1),
+          apt: aptitudes(r), rarity: num(r.rarity), talent: num(r.talent_level),
           factors: factors(r.factor_info_array),
           wins: wins(r.win_saddle_id_array),
           parents: (r.succession_chara_array || []).filter(p => p.position_id === 10 || p.position_id === 20)

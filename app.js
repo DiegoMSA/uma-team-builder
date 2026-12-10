@@ -58,7 +58,8 @@
     v: 2,
     scenario: saved.scenario === null || G.scenarioById.has(saved.scenario) ? saved.scenario : (CURRENT?.id ?? null),
     lang: saved.lang === 'es' ? 'es' : 'en',      // la pagina abre en ingles
-    welcomed: saved.welcomed === true,           // ya cerro la ventana de bienvenida
+    welcomed: saved.welcomed,                    // version cuya bienvenida ya cerro
+    compareSeen: saved.compareSeen === true,     // ya vio la guia de Comparar
     teams: cleanTeams(saved.teams),
     sel: saved.sel || { key: 'sprint', i: 0 },
     decks: cleanDecks(saved.decks),
@@ -69,6 +70,9 @@
     upcoming: { cards: saved.upcoming?.cards === true, umas: saved.upcoming?.umas === true },
     general: saved.general !== false,
     seekS: saved.seekS === true,
+    pickVets: saved.pickVets === true,            // elegir uma entre tus entrenadas
+    view: saved.view === 'compare' ? 'compare' : 'teams',
+    compare: null,                                // se limpia mas abajo, con la pestana Comparar
     blueFilter: ['same', 'any'].includes(saved.blueFilter) ? saved.blueFilter : '',
     parentSort: saved.parentSort === 'affinity' ? 'affinity' : 'skills',
     greenKey: D.factors[saved.greenKey]?.t === 5 ? saved.greenKey : '',
@@ -215,6 +219,48 @@
     $('#scenarioDetails').addEventListener('toggle', e => { scenarioOpen = e.target.open; });
   }
 
+  /* ---------- entrenadas ---------- */
+
+  // la entrenada puesta en un hueco (si sigue cargada y es del mismo personaje)
+  function vetOf(slot) {
+    const u = G.umaById.get(slot.uma);
+    return (u && owned.vets.find(v => v.id === slot.vet && G.charOfCard(v.card) === u.cid)) || null;
+  }
+  const points = n => Number(n).toLocaleString(I.lang === 'es' ? 'es' : 'en');
+
+  // como elegirla: conserva el deck y las habilidades pedidas del hueco
+  function putVet(key, i, vet, style) {
+    const slot = team(key)[i];
+    const next = slot.uma === vet.card ? slot : { ...emptySlot(), uma: vet.card, deck: slot.deck, wanted: G.cleanWanted(slot.wanted, vet.card) };
+    next.vet = vet.id;
+    next.style = style;
+    team(key)[i] = next;
+  }
+
+  function renderRoster() {
+    if (!owned.vets.length) { $('#roster').innerHTML = ''; return; }
+    const slots = TT.flatMap(team);
+    const used = slots.map(vetOf).filter(Boolean);
+    const empty = slots.filter(s => !s.uma).length;
+    $('#roster').innerHTML = `<div class="strip roster">
+      <span>${esc(t('rosterCount', used.length, points(used.reduce((a, v) => a + v.rank, 0))))}</span>
+      <button data-action="fillTeams" ${empty ? '' : 'disabled'}>${esc(t('fillTeams', empty))}</button>
+    </div>`;
+  }
+
+  // datos de la entrenada del hueco: lo que de verdad corre
+  function trainedBlock(vet, key, style) {
+    const apt = G.vetApt(vet);
+    const used = [key === 'dirt' ? 'dirt' : 'turf', key === 'dirt' ? 'mile' : key, style];
+    const chips = G.APT_ORDER.map(k => `<span class="apt g${esc(apt[L.APT[k]])}${used.includes(k) ? ' used' : ''}">${esc(k)} <b>${esc(apt[L.APT[k]])}</b></span>`).join('');
+    const skills = vet.skills.map((id, n) => (D.skills[id] ? skillChip(id, vet.levels?.[n] > 1 ? `<i>Lv${Number(vet.levels[n])}</i>` : '') : '')).join('');
+    return `<div class="trained">
+      <p><b>${esc(t('trainedTitle'))}</b> · ${points(vet.rank)} ${esc(t('pts'))} · ${vet.stats.map((v, n) => `${STAT_NAMES[n]} <b>${Number(v)}</b>`).join(' · ')}${vet.memo ? ' · ' + esc(vet.memo) : ''}</p>
+      ${vet.apt ? `<p class="apts">${chips}</p>` : `<p class="note warn-text">⚠ ${esc(t('reloadVets'))}</p>`}
+      <p class="own-skills">${skills}</p>
+    </div>`;
+  }
+
   /* ---------- tablero ---------- */
 
   const STYLE_SHORT = { front: 'Front', pace: 'Pace', late: 'Late', end: 'End' };
@@ -234,11 +280,12 @@
     const missing = has('cards') ? slot.deck.filter((id, n) => id && n !== 5 && !owned.cards[id]).length : 0;
     const deck = slot.deck.map(id => (id ? cardImg(G.cardById.get(id)) : '<span class="card-img none"></span>')).join('');
     const off = noActivate(slot, key);
+    const vet = vetOf(slot);
     return `<div class="tile${sel ? ' sel' : ''}" role="button" tabindex="0" draggable="true" ${attrs}>
       <span class="portrait">${umaImg(u)}${slot.style ? `<span class="strat s-${slot.style}">${STYLE_SHORT[slot.style]}</span>` : ''}</span>
       <span class="tile-info">
         <b title="${esc(umaLabel(u))}">${esc(umaLabel(u))}</b>
-        <small>${esc(t('nSkills', slot.wanted.length))}${slot.parents.length ? ` · ${esc(t('parentsTitle'))} ✓` : ''}</small>
+        <small>${[vet && `${points(vet.rank)} ${t('pts')}`, (!vet || slot.wanted.length > 0) && t('nSkills', slot.wanted.length)].filter(Boolean).map(esc).join(' · ')}${slot.parents.length ? ` · ${esc(t('parentsTitle'))} ✓` : ''}</small>
         <span class="mini-deck">${deck}</span>
         <span class="counts">
           ${stuckIds.length ? `<span class="tag alert">⚠ ${stuckIds.length}</span>` : ''}
@@ -411,15 +458,17 @@
           <p>${styles}</p>
           <p class="tools">
             <button data-action="pickUma">${esc(t('changeUma'))}</button>
+            <button data-action="compareSlot">${esc(t('compareBtn'))}</button>
             <button data-action="clearSlot">${esc(t('clear'))}</button>
             <label>${esc(t('potential'))} <select data-change="talent">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${(talent ?? 5) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
             ${ownVet.length ? `<label>${esc(t('compare'))} <select data-change="vet"><option value="">—</option>${ownVet.map(v => `<option value="${v.id}" ${v.id === slot.vet ? 'selected' : ''}>#${v.id} · ${v.rank} ${esc(t('pts'))} · ${v.stats.join('/')}${v.memo ? ' · ' + esc(v.memo) : ''}</option>`).join('')}</select></label>` : ''}
           </p>
-          ${weak.length ? `<p class="note warn-text">⚠ ${esc(t('weakApt', weak.map(k => `${k} (${grade(u, k)})`).join(', ')))}</p>` : ''}
+          ${weak.length && !vet?.apt ? `<p class="note warn-text">⚠ ${esc(t('weakApt', weak.map(k => `${k} (${grade(u, k)})`).join(', ')))}</p>` : ''}
         </div>
       </div>
       <p class="own-skills">${esc(t('unique'))}: ${u.uniq.map(id => skillChip(id, u.uniq.length > 1 ? `<i>${D.skills[id].r === 3 ? '1-2★' : '3★+'}</i>` : '')).join('')} ${esc(t('innate'))}: ${u.innate.map(id => skillChip(id)).join('')} ${esc(t('potentialSkills'))}: ${u.awake.map((id, n) => skillChip(id, `<i>Lv${n + 2}</i>`)).join('')}</p>
       ${evolutionBlock(u)}
+      ${vet ? trainedBlock(vet, key, slot.style) : ''}
 
       <div class="deck-head"><h3>Deck</h3>${deckTools}</div>
       <div class="deck">${deck}</div>
@@ -756,6 +805,26 @@
     }
   }
 
+  /* ---------- comparar (comparar.js) ---------- */
+
+  const cmp = window.Comparar.create({
+    D, L, G, t, esc, $, state, owned, save, store, team, TT, vetOf, putVet, umaImg, umaLabel, skillChip, points, warnText, STAT_NAMES, STYLE_SHORT,
+    openDialog: (...args) => openDialog(...args), closeDialog: () => closeDialog(), toast: text => toast(text),
+    render: () => render(),
+    // el buscador de la comparacion, para poder volver desde la ficha de una habilidad
+    setPicker: value => { picker = value; },
+  });
+  state.compare = cmp.clean(saved.compare);
+
+  function renderView() {
+    document.body.classList.toggle('view-compare', state.view === 'compare');
+    document.querySelectorAll('[data-action="view"]').forEach(b => {
+      b.textContent = t(b.dataset.view === 'compare' ? 'viewCompare' : 'viewTeams');
+      b.classList.toggle('on', b.dataset.view === state.view);
+    });
+    if (state.view === 'compare') cmp.render(); else $('#compare').innerHTML = '';
+  }
+
   function render() {
     I.lang = state.lang;
     if (!allLists().some(l => l.id === state.listActive)) state.listActive = 'default';
@@ -766,8 +835,10 @@
     renderHeader();
     renderScenario();
     renderWarnings();
+    renderRoster();
     renderBoard();
     renderEditor();
+    renderView();
     $('#foot').innerHTML = `${esc(t('foot', D.meta.generated.replace('T', ' '), D.meta.game))} · ${esc(t('sources'))}: <a href="https://gametora.com/umamusume" target="_blank" rel="noopener">GameTora</a>, <a href="https://uma.moe" target="_blank" rel="noopener">uma.moe</a> · ${esc(t('fan'))}`;
     save();
   }
@@ -784,7 +855,8 @@
     if (!dialog.open) dialog.showModal();
   }
   // la bienvenida es lo primero que se abre: al cerrarse una ventana ya se ha visto
-  const markWelcomed = () => { if (!state.welcomed) { state.welcomed = true; save(); } };
+  const VERSION = '0.2';
+  const markWelcomed = () => { if (state.welcomed !== VERSION) { state.welcomed = VERSION; save(); } };
   const closeDialog = () => { if (dialog.open) dialog.close(); previous = null; markWelcomed(); };
 
   const check = (name, label, on) => `<label class="check"><input type="checkbox" data-input="${name}" ${on ? 'checked' : ''}> ${esc(label)}</label>`;
@@ -803,9 +875,15 @@
   function showPicker() {
     const { kind } = picker;
     if (kind === 'planner') { plannerDialog(); return; }
+    if (kind === 'compare') { cmp.reopen(); return; }
     if (kind === 'lists') { listsDialog(); $('#listPool').scrollTop = listUi.top; dialog.scrollTop = listUi.page; return; }
     if (kind === 'uma') {
-      openDialog(t('pickUma'), filterBar(`${has('umas') ? check('mine', t('onlyMine'), picker.mine) : ''}${check('upcoming', t('showUpcomingUmas'), picker.upcoming)}`));
+      const vets = picker.vets && owned.vets.length > 0;
+      const tab = (v, label, on) => `<button data-action="pickFrom" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${esc(label)}</button>`;
+      const tabs = owned.vets.length ? `<p><span class="langs" role="group">${tab('all', t('pickAll'), !vets)}${tab('vets', t('pickVets', owned.vets.length), vets)}</span></p>` : '';
+      const outdated = vets && !owned.vets.some(v => v.apt) ? `<p class="note warn-text">⚠ ${esc(t('reloadVets'))}</p>` : '';
+      openDialog(t('pickUma'), tabs + filterBar(vets ? check('aptOnly', t('aptOnly', L.DIST_NAMES[selected().key]), picker.aptOnly)
+        : `${has('umas') ? check('mine', t('onlyMine'), picker.mine) : ''}${check('upcoming', t('showUpcomingUmas'), picker.upcoming)}`, outdated));
     } else if (kind === 'card') {
       openDialog(picker.n === 5 ? t('borrowedCard') : t('card', picker.n + 1),
         filterBar(`${has('cards') ? check('mine', t('onlyMine'), picker.mine) : ''}${check('upcoming', t('showUpcomingCards'), picker.upcoming)}<small>${esc(t('searchSkillHint'))}</small>`, cardFilters()));
@@ -817,7 +895,7 @@
     renderResults();
   }
 
-  function pickUma() { picker = { kind: 'uma', q: '', mine: has('umas') && state.mine.umas, upcoming: state.upcoming.umas }; showPicker(); }
+  function pickUma() { picker = { kind: 'uma', q: '', mine: has('umas') && state.mine.umas, upcoming: state.upcoming.umas, vets: state.pickVets, aptOnly: true }; showPicker(); }
   function pickCard(n) { picker = { kind: 'card', n, q: '', mine: has('cards') && state.mine[n === 5 ? 'borrowed' : 'cards'], upcoming: state.upcoming.cards }; showPicker(); }
   // «solo las mias» no esconde las que aun no salen cuando las pides: no se pueden tener todavia
   const listed = (item, kind) => (reachable(item) ? !picker.mine || !!owned[kind][item.id] : !!picker.upcoming);
@@ -866,11 +944,29 @@
       const dist = key === 'dirt' ? 'mile' : key;
       const surface = key === 'dirt' ? 'dirt' : 'turf';
       const used = new Set(TT.flatMap(k => team(k)).filter(s => s !== slot).map(s => G.umaById.get(s.uma)?.cid).filter(Boolean));
+      if (picker.vets && owned.vets.length) {
+        const mine = owned.vets.map(v => ({ v, u: G.umaById.get(v.card), fit: G.vetFit(v, key) }))
+          .filter(x => x.u && (!picker.aptOnly || x.fit === 7) && (!q || L.norm(umaLabel(x.u) + ' ' + x.v.memo).includes(q)))
+          .sort((a, b) => b.fit - a.fit || b.v.rank - a.v.rank);
+        const chip = (apt, k, label) => `<span class="apt g${esc(apt[L.APT[k]])}">${esc(label)} <b>${esc(apt[L.APT[k]])}</b></span>`;
+        box.className = 'results grid';
+        box.innerHTML = mine.slice(0, 200).map(({ v, u }) => {
+          const apt = G.vetApt(v);
+          const style = G.vetStyle(v);
+          return `<div class="pick-wrap"><button class="pick${used.has(u.cid) ? ' used' : ''}" data-action="setVet" data-id="${v.id}" ${used.has(u.cid) ? 'disabled' : ''}>
+            ${umaImg(u)}<span><b>${esc(umaLabel(u))}</b>
+            <small>${points(v.rank)} ${esc(t('pts'))}${v.memo ? ' · ' + esc(v.memo) : ''}</small>
+            <small>${v.stats.map(Number).join(' / ')}</small>
+            <span class="apts">${chip(apt, surface, surface === 'dirt' ? 'Dirt' : 'Turf')}${chip(apt, dist, L.DIST_NAMES[dist])}${chip(apt, style, style)}</span>
+            ${used.has(u.cid) ? `<small class="bad-text">${esc(t('alreadyUsed'))}</small>` : ''}</span></button></div>`;
+        }).join('') || none;
+        return;
+      }
       const score = u => GRADE[grade(u, dist)] * 2 + GRADE[grade(u, surface)] * 2 + (slot.style ? GRADE[grade(u, slot.style)] : 0);
       const list = D.umas.filter(u => listed(u, 'umas') && (!q || L.norm(umaLabel(u) + ' ' + u.title).includes(q)))
         .sort((a, b) => soonFirst(a, b) || score(b) - score(a) || a.name.localeCompare(b.name));
       box.className = 'results grid';
-      box.innerHTML = list.map(u => `<div class="pick-wrap">${ownButton('umas', u.id)}<button class="pick${used.has(u.cid) ? ' used' : ''}" data-action="setUma" data-id="${u.id}">
+      box.innerHTML = list.map(u => `<div class="pick-wrap">${ownButton('umas', u.id)}<button class="pick${used.has(u.cid) ? ' used' : ''}" data-action="setUma" data-id="${u.id}" ${used.has(u.cid) ? 'disabled' : ''}>
         ${umaImg(u)}<span><b>${esc(umaLabel(u))}</b> ${newTag(u)}
         <span class="apts">${aptChip(u, surface, surface === 'dirt' ? 'Dirt' : 'Turf')}${aptChip(u, dist, L.DIST_NAMES[dist])}</span>
         <span class="apts">${Object.keys(L.STYLES).map(s => aptChip(u, s, s)).join('')}</span>
@@ -1023,7 +1119,7 @@
     const evos = evolved ? D.umas.flatMap(x => G.evolutionsOf(x.id).filter(e => e.to === id)).slice(0, 1) : (u ? G.evolutionsOf(u.id, id) : []);
     const block = G.blockedBy(id, slot.wanted);
     const scen = (s.sce || []).map(n => G.scenarioById.get(n)).filter(x => x && shownScenarios().includes(x));
-    const action = !u || own || (evolved && !G.evolutionsOf(u.id).some(e => e.to === id)) ? ''
+    const action = state.view === 'compare' || !u || own || (evolved && !G.evolutionsOf(u.id).some(e => e.to === id)) ? ''
       : slot.wanted.includes(id) ? `<button disabled>${esc(t('added'))}</button>`
         : block ? `<button disabled>${esc(blockText(block))}</button>`
           : !G.canAdd(id, slot, talentOf(slot)) ? `<button disabled>${esc(t('needDeck'))}</button>`
@@ -1079,6 +1175,21 @@
 
   /* ---------- bienvenida ---------- */
 
+  // la primera vez que se entra en Comparar (y despues con su boton «¿Cómo funciona?»)
+  function compareGuide() {
+    picker = {};
+    const ui = I18n.UI[I.lang];
+    const steps = [...ui.guideSteps, ...(cmp.local ? [ui.guideSim] : [])];
+    openDialog(t('guideTitle'), `
+      <p>${esc(t('guideIntro'))}</p>
+      <ul class="welcome-list">${steps.map(([head, text]) => `<li><b>${esc(head)}</b> ${esc(text)}</li>`).join('')}</ul>
+      <p class="note">${esc(t('guideNote'))}</p>
+      <p><button class="primary" data-action="close" autofocus>${esc(t('guideClose'))}</button></p>`, 'welcome guide');
+    state.compareSeen = true;
+    save();
+  }
+  const offerGuide = () => { if (state.view === 'compare' && !state.compareSeen && !dialog.open) compareGuide(); };
+
   // solo la primera vez: para que sirve la pagina y en que idioma se quiere
   function welcomeDialog() {
     picker = {};
@@ -1086,6 +1197,7 @@
     openDialog(t('welcomeTitle'), `
       <p><span class="langs" role="group" aria-label="Language / Idioma">${langs}</span></p>
       <p>${esc(t('welcomeIntro'))}</p>
+      <p class="welcome-new">${esc(t('welcomeNew', VERSION))}</p>
       <ul class="welcome-list">${I18n.UI[I.lang].welcomeSteps.map(([head, text]) => `<li><b>${esc(head)}</b> ${esc(text)}</li>`).join('')}</ul>
       <p class="note">${esc(t('welcomeNote'))}</p>
       <p><button class="primary" data-action="close" autofocus>${esc(t('welcomeStart'))}</button></p>`, 'welcome');
@@ -1115,9 +1227,10 @@
   }
 
   // el archivo de copia: equipos, decks guardados y tus listas de recomendadas
-  const backup = () => ({ app: 'uma-team-builder', teams: state.teams, decks: state.decks, lists: state.lists, listActive: state.listActive });
+  const backup = () => ({ app: 'uma-team-builder', teams: state.teams, decks: state.decks, lists: state.lists, listActive: state.listActive, compare: state.compare });
   function restore(json) {
     state.teams = cleanTeams(json.teams);
+    if (json.compare) state.compare = cmp.clean({ team: state.compare.team, ...json.compare });
     const incoming = cleanDecks(json.decks);
     state.decks = [...state.decks.filter(d => !incoming.some(x => x.name === d.name)), ...incoming];
     const lists = cleanLists(json.lists);
@@ -1370,6 +1483,10 @@
   }
 
   const actions = {
+    ...cmp.actions,
+    view: el => { state.view = el.dataset.view; render(); window.scrollTo(0, 0); offerGuide(); },
+    cmpGuide: () => compareGuide(),
+    compareSlot: () => { const { key, i } = selected(); cmp.fromSlot(key, i); state.view = 'compare'; render(); window.scrollTo(0, 0); offerGuide(); },
     lang: el => { state.lang = el.dataset.lang; render(); },
     welcomeLang: el => { state.lang = el.dataset.lang; render(); welcomeDialog(); },
     select: el => { state.sel = { key: el.dataset.key, i: Number(el.dataset.i) }; render(); if (!selected().slot.uma) pickUma(); else if (window.innerWidth < 900) $('#editor').scrollIntoView({ behavior: 'smooth' }); },
@@ -1389,6 +1506,21 @@
       next.style = slot.style || Object.keys(L.STYLES).sort((a, b) => GRADE[grade(u, b)] - GRADE[grade(u, a)])[0];
       team(key)[i] = next;
       closeDialog(); render();
+    },
+    pickFrom: el => { picker.vets = el.dataset.v === 'vets'; state.pickVets = picker.vets; save(); showPicker(); },
+    setVet: el => {
+      const { key, i } = selected();
+      const vet = owned.vets.find(v => v.id === Number(el.dataset.id));
+      if (!vet) return;
+      putVet(key, i, vet, G.vetStyle(vet));
+      closeDialog(); render();
+    },
+    fillTeams: () => {
+      const picks = G.fillTeams(state.teams.tt, owned.vets);
+      picks.forEach(p => putVet(p.key, p.i, p.vet, p.style));
+      render();
+      const weak = picks.filter(p => p.fit < 7).length;
+      toast(picks.length ? t('filled', picks.length) + (weak ? ' ' + t('filledWeak', weak) : '') : t('filledNone'));
     },
     clearSlot: () => { const { key, i } = selected(); team(key)[i] = emptySlot(); render(); },
     style: el => { selected().slot.style = el.dataset.style; render(); },
@@ -1519,12 +1651,17 @@
     if (el && !el.disabled) actions[el.dataset.action]?.(el);
     else if (e.target === dialog) closeDialog();
   });
-  dialog.addEventListener('close', () => { previous = null; markWelcomed(); });   // tambien con Esc
+  dialog.addEventListener('close', () => {   // tambien con Esc
+    previous = null;
+    markWelcomed();
+    offerGuide();                             // si se cerro la bienvenida estando en Comparar
+  });
 
   document.addEventListener('input', e => {
     const name = e.target.dataset.input;
     if (!name) return;
     if (name === 'listq') { listUi.q = e.target.value; listParts(); return; }
+    if (name === 'cmpq') { cmp.search(e.target.value); return; }
     picker[name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (name === 'mine') {
       state.mine[picker.kind === 'uma' ? 'umas' : picker.n === 5 ? 'borrowed' : 'cards'] = picker.mine;
@@ -1549,6 +1686,7 @@
 
   document.addEventListener('change', async e => {
     const el = e.target;
+    if (el.dataset.cmp) { cmp.change(el); return; }
     if (el.id === 'scenarioSelect') { state.scenario = el.value ? Number(el.value) : null; render(); }
     else if (el.dataset.rename !== undefined) {
       const d = state.decks[Number(el.dataset.rename)];
@@ -1582,7 +1720,7 @@
   // arrastrar: umas del tablero (mover o intercambiar) y cartas del deck (intercambiar)
   let dragged = null;       // { key, i } de una uma
   let draggedCard = null;   // posicion de una carta del deck
-  const slotAt = e => e.target.closest?.('.tile');
+  const slotAt = e => e.target.closest?.('#board .tile');
   const cardAt = e => e.target.closest?.('.deck-slot[data-slot]');
   const clearOver = () => document.querySelectorAll('.over, .dragging').forEach(el => el.classList.remove('over', 'dragging'));
   document.addEventListener('dragstart', e => {
@@ -1649,5 +1787,5 @@
   document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
 
   render();
-  if (!state.welcomed) welcomeDialog();
+  if (state.welcomed !== VERSION) welcomeDialog(); else offerGuide();
 })();

@@ -2,6 +2,7 @@
 datos/
 *_data.json
 *_data_limited.json
+team_stadium_replay*.json
 equipos-uma.json
 race_replays/
 idle_single_mode/
@@ -15,3 +16,6 @@ data.tmp
 
 # Ajustes locales de Claude Code
 .claude/
+
+# simulador: motor compilado y datos del juego, solo en local
+simulador/salida/
