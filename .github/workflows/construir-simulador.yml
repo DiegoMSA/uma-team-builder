@@ -1,0 +1,42 @@
+name: Construir simulador
+
+# Genera simulador/salida/ (motor de carreras + datos del juego) y lo guarda en el repositorio para que la
+# pagina publica pueda simular. Solo a mano o al cambiar el codigo del motor: trae codigo de terceros que
+# luego corre en el navegador de quien visita la pagina, asi que no va en un horario automatico.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "simulador/motor/**"
+      - "simulador/construir.sh"
+      - "simulador/sin-sqlite.patch"
+      - ".github/workflows/construir-simulador.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: construir-simulador
+  cancel-in-progress: false
+
+jobs:
+  motor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # el contenedor solo ve la carpeta simulador (no .git ni sus credenciales)
+      - run: docker run --rm -v "$PWD/simulador:/sim" rust:slim sh /sim/construir.sh
+      - name: Guardar si cambio algo
+        run: |
+          sudo chown -R "$USER" simulador/salida
+          git add simulador/salida
+          if git diff --cached --quiet; then
+            echo "Sin cambios."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Construir el motor de simulación"
+          git pull --rebase
+          git push

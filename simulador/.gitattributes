@@ -1,3 +1,5 @@
 # se ejecutan en Linux: sin conversion a CRLF
 *.sh text eol=lf
 *.patch text eol=lf
+# motor compilado: sin conversiones ni diferencias de texto
+salida/motor.js -text -diff

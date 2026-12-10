@@ -1180,7 +1180,7 @@
   function compareGuide() {
     picker = {};
     const ui = I18n.UI[I.lang];
-    const steps = [...ui.guideSteps, ...(cmp.local ? [ui.guideSim] : [])];
+    const steps = [...ui.guideSteps, ui.guideSim];
     openDialog(t('guideTitle'), `
       <p>${esc(t('guideIntro'))}</p>
       <ul class="welcome-list">${steps.map(([head, text]) => `<li><b>${esc(head)}</b> ${esc(text)}</li>`).join('')}</ul>

@@ -1,5 +1,5 @@
 /* Pestana «Comparar»: las 15 del tablero arriba y dos builds lado a lado (entrenadas o teoricas).
-   Las reglas de puntos y el veredicto estan en logica.js; las activaciones, en simulador.js (solo local). */
+   Las reglas de puntos y el veredicto estan en logica.js; las activaciones, en simulador.js. */
 (function (root) {
   'use strict';
 
@@ -11,7 +11,6 @@
     let ui = null;           // ventana abierta: { mode: 'source' | 'skill', side, tab, q }
     // simulacion de carreras: opciones, avance y ultimo resultado
     const sim = { races: 1000, teamRaces: 300, strength: 1, place: null, progress: null, error: null, result: null };
-    const local = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
     // analisis de las 15 del tablero: resultado de cada build ya simulada
     const squad = { progress: null, error: null, cache: new Map(), version: null, list: false };
     const busy = () => sim.progress != null || squad.progress != null;   // los hilos atienden una tanda a la vez
@@ -570,10 +569,9 @@
 
     function flagLegend(pending, analysed) {
       const steps = `<select data-cmp="rare" aria-label="${esc(t('flagStep'))}">${RARE_STEPS.map(n => option(n, `${n} %`, model().rare === n)).join('')}</select>`;
-      // sin el motor local no hay porcentajes que ajustar
-      const rare = local ? `${esc(t('flagUnder'))} ${steps} ${esc(t('flagOfRaces'))}` : esc(t('flagRareShort'));
-      return `<p class="note"><span class="cmp-flag never">✕</span> ${esc(t('flagNeverShort'))} · <span class="cmp-flag rare">⚠</span> ${rare}. ${esc(t('flagHover'))}${local && pending ? ` ${esc(t('flagAnalyze'))}` : ''}</p>
-        ${local && analysed ? `<p class="note"><span class="cmp-ace">★ Ace</span> ${esc(t('aceShort'))}. ${esc(t('flagDisclaimer', sim.teamRaces))}</p>` : ''}`;
+      const rare = `${esc(t('flagUnder'))} ${steps} ${esc(t('flagOfRaces'))}`;
+      return `<p class="note"><span class="cmp-flag never">✕</span> ${esc(t('flagNeverShort'))} · <span class="cmp-flag rare">⚠</span> ${rare}. ${esc(t('flagHover'))}${pending ? ` ${esc(t('flagAnalyze'))}` : ''}</p>
+        ${analysed ? `<p class="note"><span class="cmp-ace">★ Ace</span> ${esc(t('aceShort'))}. ${esc(t('flagDisclaimer', sim.teamRaces))}</p>` : ''}`;
     }
 
     function teamHtml() {
@@ -613,11 +611,11 @@
       const label = squad.progress != null ? t('simRunning', Math.round(squad.progress * 100)) : t(!pending && ranked.length ? 'teamDone' : 'teamAnalyze');
       const tools = [
         `<label class="button" title="${esc(t('trialsLoadHint'))}">${esc(t('trialsLoad'))} <input type="file" id="trialsFile" accept=".json,application/json" hidden></label>`,
-        local && `<label>${esc(t('simRaces'))} ${pick('teamRaces', RACES.map(n => [n, String(n)]))}</label>`,
-        local && rivalsPick(),
-        local && `<button class="primary" data-action="cmpTeam" ${busy() || !pending ? 'disabled' : ''}>${esc(label)}</button>`,
+        `<label>${esc(t('simRaces'))} ${pick('teamRaces', RACES.map(n => [n, String(n)]))}</label>`,
+        rivalsPick(),
+        `<button class="primary" data-action="cmpTeam" ${busy() || !pending ? 'disabled' : ''}>${esc(label)}</button>`,
         `<button data-action="cmpGuide">${esc(t('guideOpen'))}</button>`,
-      ].filter(Boolean).join('');
+      ].join('');
 
       const top = ranked.length ? `<details class="cmp-top" ${squad.list ? 'open' : ''}><summary data-action="cmpTop">${esc(t('teamTop', ranked.length))}</summary>
           <ol>${ranked.map((s, n) => `<li><span class="tag${tagClass(n + 1)}">#${n + 1}</span>
@@ -669,7 +667,7 @@
         <div class="cmp-sides">${sideHtml('a')}${sideHtml('b')}</div>
         ${m.a && m.b ? `<p class="note">${esc(t('cmpLegend'))}</p>` : ''}
         <div class="cmp-result" id="cmpResult">${resultHtml()}</div>
-        ${local ? `<div class="cmp-result cmp-sim" id="cmpSim">${simHtml()}</div>` : ''}`;
+        <div class="cmp-result cmp-sim" id="cmpSim">${simHtml()}</div>`;
     }
     const redraw = () => { save(); render(); };
 
@@ -956,7 +954,7 @@
     });
 
     restore();
-    return { local, clean, render, actions, change, fromSlot, importTrials, reopen: openUi, search: value => { if (ui) { ui.q = value; results(); } } };
+    return { clean, render, actions, change, fromSlot, importTrials, reopen: openUi, search: value => { if (ui) { ui.q = value; results(); } } };
   }
 
   root.Comparar = { create };

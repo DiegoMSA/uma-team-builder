@@ -17,6 +17,3 @@ data.tmp
 
 # Ajustes locales de Claude Code
 .claude/
-
-# simulador: motor compilado y datos del juego, solo en local
-simulador/salida/

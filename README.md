@@ -48,18 +48,18 @@ use umadump, you can mark what you own with ☆ in the search windows.
   and the board shows the total rating.
 - **Compare**: put two builds side by side on a track, either your trained umas, your plan or a made-up one
   with stats typed by hand (you can copy a trained uma and change it). It shows which skills differ and what
-  they should be worth, and only calls one better when it loses nowhere. It is a quick calculation, **not** a
-  race simulation. A local copy can also simulate how often each skill activates (see `simulador/`); the
-  public page does not include that engine or its game data.
+  they should be worth, and only calls one better when it loses nowhere. The **Simulate** button also runs
+  races in your browser and shows how often each skill activates. The engine (a few MB) is downloaded the
+  first time you simulate.
 - **Your team from Team Trials**: load any Team Trials race file that umadump writes
   (`race_replays/team_stadium/TT-….json`) and your 15 umas appear with their stats, skills and aptitudes. Only your
   team is kept; no trainer names or account ids are saved.
 - **Skill warnings**: each slot of your team is marked with ✕ for skills that can never activate on that track or
-  style, and ⚠ for the ones that activate rarely; hover to see which. Percentages (and the ⚠ threshold you choose) need the
-  local simulation, and are estimates.
-- **Team analysis** (local copy only): your umas of each track race together; each gets estimated points (skills
-  plus finishing place), the three lowest are marked and the best of each track is suggested as Ace. Comparing A and B
-  shows your team's estimated points with one or the other.
+  style, and ⚠ for the ones that activate rarely; hover to see which. Percentages (and the ⚠ threshold you choose)
+  come from the simulation and are estimates.
+- **Team analysis**: your umas of each track race together; each gets estimated points (skills plus finishing
+  place), the three lowest are marked and the best of each track is suggested as Ace. Comparing A and B shows your
+  team's estimated points with one or the other. Rivals are made up: it is not the official score.
 - **Rating and rank**: umas show their evaluation score and rank (A, SS, UG, UF1…). Trained umas use the
   value from your data; the ones typed by hand are calculated from stats, unique level and skills.
 - **Deck**: six cards (the last one borrowed), copy and paste between umas, named saved decks.
@@ -124,9 +124,11 @@ internet connection.
   and stops if a site answers 401, 403 or 429.
 - `valores.js` holds the rating value of each skill and the rank thresholds, taken once from the game
   database published by uma.moe. The updater does not refresh it yet.
-- `simulador/` builds the optional race simulator (local only, needs Docker). The engine is
+- `simulador/` holds the race simulator. `simulador/salida/` is its compiled output (engine and game data),
+  built by the *Construir simulador* workflow (run it by hand from **Actions** after a game update). The engine is
   [kachi-dev/uma-race-simulator](https://github.com/kachi-dev/uma-race-simulator) (MIT); the build patch, the filler
   rivals and the skill point values follow [pant4321/uma-legacy](https://github.com/pant4321/uma-legacy) (Apache 2.0).
+  Both licenses are copied next to the compiled engine.
 - `uma_moe_grupos.json` is the default recommendation list.
 - `cm.json` lists the Japanese Champions Meetings with their course and the skills that depend on it,
   built from GameTora data. The page does not use it yet.

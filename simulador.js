@@ -1,4 +1,4 @@
-/* Carga el motor de carreras (simulador/salida/motor.js, no va al repositorio) y reparte las carreras
+/* Carga el motor de carreras (simulador/salida/motor.js, se descarga solo al simular) y reparte las carreras
    entre varios hilos. Funciona tambien desde file://: el hilo se crea con un Blob y, si el navegador no lo
    permite, se simula en la propia pagina por tandas. */
 (function (root) {

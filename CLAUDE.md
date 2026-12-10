@@ -13,9 +13,9 @@ El repositorio es **público** (`DiegoMSA/uma-team-builder`), publicado en GitHu
 
 La interfaz abre en inglés, con opción en español; los nombres de habilidades se quedan en inglés.
 En la primera visita sale una ventana de bienvenida (`welcomeDialog`, se recuerda en `state.welcomed` la versión vista,
-`VERSION` en `app.js`; la versión también está en `index.html`) con el selector de idioma. La primera vez en «Comparar»
-sale su guía (`compareGuide`, `state.compareSeen`). Al subir de versión, la bienvenida vuelve a salir una vez.
-Con el selector de la bienvenida; después el idioma se cambia con ES / EN arriba.
+`VERSION` en `app.js`; la versión también está en `index.html`) con el selector de idioma; después se cambia con ES / EN
+arriba. La primera vez en «Comparar» sale su guía (`compareGuide`, `state.compareSeen`). Al subir de versión, la
+bienvenida vuelve a salir una vez.
 El README (en inglés) es para el público general; estas notas son para trabajar en el proyecto.
 
 ## Archivos
@@ -135,10 +135,10 @@ se arrastra A o B hasta su puesto (pregunta si la que se pierde era hecha a mano
 arrastra a A o B (o botones ↓A / ↓B), y arrastrando entre puestos se intercambian. En Equipos tampoco se puede
 elegir un personaje ya puesto.
 «Cargar de Team Trials» (o «Mis datos») llena el equipo con una repetición (`L.readTrials`, `importTrials`):
-`race_replays/team_stadium/TT-*.json` de umadump. **Hecho leyendo el código de umadump, sin un archivo real**: faltan por
-confirmar `distance_type` (1–5 = Sprint…Dirt) y cómo salen rival y relleno. Si dos entrenadores empatan, pregunta cuál eres;
+`race_replays/team_stadium/TT-*.json` de umadump. Probado por el usuario con un archivo real:
+funciona y pide elegir entre su equipo y el rival. Si dos entrenadores empatan, pregunta cuál eres;
 no se guardan nombres ni `viewer_id`. `own.source: 'trials'` = copiada de la repetición.
-«Analizar equipo» (solo local) simula cada pista (300 carreras) y ordena las 15 del 1 al 15, con las 3 más bajas
+«Analizar equipo» simula cada pista (300 carreras) y ordena las 15 del 1 al 15, con las 3 más bajas
 en rojo (ver «Las 3 de cada pista corren juntas»). No es el puntaje de Team Trials.
 
 **Las 3 de cada pista corren juntas** (`teamSlots`, `mates` en el motor; faltantes = inventadas). Puntos estimados =
@@ -157,31 +157,32 @@ si no) + habilidades (valor × aptitud: S/A 1,1; B/C 0,9; D–F 0,8; G 0,7). En 
 el rating del juego. Comprobado exacto con dos entrenadas reales de 3★ y aptitudes A; los factores de otras
 aptitudes y de 1–2★ no están comprobados.
 
-## Simulación de activaciones (solo local)
+## Simulación de activaciones
 
 Los resultados (el de A contra B y los del equipo) y las opciones se guardan en `utb.sim` para que sobrevivan al
 recargar; no van en la copia de seguridad. Si cambias el motor o sus rivales, sube `SAVED` en `comparar.js`.
 
 En «Comparar», botón **Simular**: cada build corre las mismas carreras contra rivales inventados y se muestra en
 qué porcentaje se activa cada habilidad, y en qué puesto llega. `simulador.js` carga `simulador/salida/motor.js`
-(motor WebAssembly + datos del juego en un solo archivo, **ignorado por git**) y funciona también desde `file://`.
-Fuera de `file://` o localhost la sección no se muestra. Para generarlo o actualizarlo (con Docker abierto):
+(motor WebAssembly + datos del juego en un solo archivo) solo al simular; funciona en la web y desde `file://`.
+Desde el 2026-12-10 **va en el repositorio** (lo decidió el usuario, sabiendo que los datos son de Cygames). Lo
+construye el flujo «Construir simulador» (a mano en Actions o al cambiar el motor; no tiene horario porque trae
+código de terceros que corre en el navegador). En local, con Docker abierto:
 
 ```powershell
-docker run --rm -v "${PWD}\simulador:/sim" -v utbsim-cargo:/usr/local/cargo/registry -v utbsim-target:/target rust:slim sh /sim/construir.sh
+docker run --rm -v "${PWD}\simulador:/sim" rust:slim sh /sim/construir.sh
 ```
 
 La capa propia está en `simulador/motor/`; el motor es `kachi-dev/uma-race-simulator` (MIT) con el parche y los
-rivales de `pant4321/uma-legacy` (Apache 2.0). Los datos del juego son de Cygames: **no los subas al repositorio**
-sin que Diego lo decida. La fuerza de los rivales cambia mucho las habilidades que dependen de la posición.
+rivales de `pant4321/uma-legacy` (Apache 2.0); sus licencias se copian en `simulador/salida/`. La fuerza de los
+rivales cambia mucho las habilidades que dependen de la posición.
 
 ## Simulador (en marcha, una funcionalidad a la vez)
 
 El usuario quiere comparar builds y simular puntaje de Team Trials (referencias: `kachi-dev/uma-race-simulator`,
 MIT, y `pant4321/uma-legacy`, Apache 2.0). Pide proponer cada funcionalidad y **esperar su aprobación** antes de
 cada cambio importante. Hecho: entrenadas en el tablero, pestaña
-«Comparar» y simulación de activaciones (solo local). Pendiente de decidir: si los datos del juego van al
-repositorio (choca con «solo GameTora y uma.moe»). La repetición de Team Trials ya se lee (ver «Pestaña Comparar»).
+«Comparar» y simulación de activaciones (publicada en la web). La repetición de Team Trials ya se lee (ver «Pestaña Comparar»).
 
 ## Hecho hasta ahora
 

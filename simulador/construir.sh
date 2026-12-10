@@ -1,7 +1,8 @@
 #!/bin/sh
 # Genera simulador/salida/motor.js (motor + datos del juego). Corre dentro de la imagen rust:slim:
 #   docker run --rm -v "<carpeta del proyecto>/simulador:/sim" -v utbsim-cargo:/usr/local/cargo/registry -v utbsim-target:/target rust:slim sh /sim/construir.sh
-# Descarga el motor de kachi-dev/uma-race-simulator; nada de lo que genera va al repositorio.
+# Descarga el motor de kachi-dev/uma-race-simulator. Lo que genera (simulador/salida/) lo publica la pagina; en
+# GitHub lo construye el flujo «Construir simulador».
 set -e
 BINDGEN=0.2.130
 
@@ -11,6 +12,10 @@ cp -r /sim/motor /tmp/build/motor
 git -c core.autocrlf=false clone -q --depth 1 https://github.com/kachi-dev/uma-race-simulator.git /tmp/build/kachi
 cd /tmp/build/kachi
 COMMIT=$(git log -1 --format='%h %cs')
+# licencias del codigo de terceros que va dentro del motor
+cp LICENSE /sim/salida/LICENSE-uma-race-simulator.txt
+git clone -q --depth 1 https://github.com/pant4321/uma-legacy.git /tmp/build/legacy
+cp /tmp/build/legacy/LICENSE /sim/salida/LICENSE-uma-legacy.txt
 # el parche deja SQLite como opcional (pant4321/uma-legacy, Apache 2.0)
 tr -d '\r' < /sim/sin-sqlite.patch > /tmp/build/sin-sqlite.patch
 git apply /tmp/build/sin-sqlite.patch
